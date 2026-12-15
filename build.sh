@@ -65,6 +65,7 @@ for source in "$root"/src/*.c "$root"/vendor/astiautils/src/yaml.c; do
         -ftls-model=initial-exec -nostdinc -isystem "$resource_dir/include" \
         -isystem "$sysroot/lib/include" -isystem "$sysroot/include" \
         -I"$root/src" -I"$root/vendor/astiautils/include" \
+        -I"$sysroot/lib/include/dbus-1.0" \
         -Wall -Wextra -Werror \
         -c "$source" -o "$out/obj/$name.o"
 
