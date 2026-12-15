@@ -25,4 +25,11 @@ $cc $common "$root/tests/stack_test.c" "$root/src/stack.c" \
     "$root/src/store.c" "$root/src/sha256.c" -lsqlite3 -o "$out/stack_test"
 "$out/stack_test"
 
+$cc $common "$root/tests/session_test.c" "$root/src/session.c" \
+    "$root/src/stack.c" "$root/src/module_password.c" \
+    "$root/src/module_faillock.c" "$root/src/config.c" \
+    "$root/vendor/astiautils/src/yaml.c" "$root/src/store.c" "$root/src/sha256.c" \
+    -lsqlite3 -o "$out/session_test"
+"$out/session_test"
+
 echo "authd: all host tests passed"

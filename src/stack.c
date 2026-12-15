@@ -134,6 +134,9 @@ int authd_run_group(struct authd_auth* auth, enum authd_group group, char* error
         else if (group == authd_account && module->account != NULL)
             result = module->account(auth, rule);
 
+        if (auth->needs_input)
+            return 0;
+
         if (result == authd_error)
             return fail(error, error_size, "%s: module %s failed",
                         authd_group_name(group), rule->module);
@@ -175,8 +178,14 @@ int authd_authenticate(struct authd_auth* auth, char* error, size_t error_size) 
 
     int result = authd_run_group(auth, authd_auth, error, error_size);
 
+    if (auth->needs_input)
+        return 1;
+
     if (result == 0)
         result = authd_run_group(auth, authd_account, error, error_size);
+
+    if (auth->needs_input)
+        return 1;
 
     if (service_uses(auth->service, "faillock")) {
         if (result == 0)

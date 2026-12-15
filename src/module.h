@@ -19,6 +19,9 @@ struct authd_auth {
     authd_conversation          conversation;
     void*                       conversation_context;
     unsigned                    failures;
+    /// Set by the conversation when the module asked for input the caller
+    /// has not supplied yet; the stack stops without counting a failure.
+    int needs_input;
 };
 
 /// One module.  Either operation may be null when the module does not serve
@@ -43,7 +46,8 @@ const struct authd_module* authd_module_find(const char* name);
 /// Returns 0 on success, -1 when the name exists or the table is full.
 int authd_module_register(const struct authd_module* module);
 
-/// Runs the auth group, then the account group.  Returns 0 when both pass.
+/// Runs the auth group, then the account group.  Returns 0 when both pass,
+/// 1 when a module is waiting for input, and -1 on a denial or an error.
 int authd_authenticate(struct authd_auth* auth, char* error, size_t error_size);
 
 /// Runs one management group of the service stack.
