@@ -37,6 +37,9 @@ if pkg-config --exists dbus-1 2>/dev/null; then
     $cc $common $(pkg-config --cflags dbus-1) "$root"/src/*.c \
         "$root/vendor/astiautils/src/yaml.c" $(pkg-config --libs dbus-1) \
         -lsqlite3 -o "$out/authd"
+    $cc -std=c11 -Wall -Wextra -Werror -I"$root/include" -I"$root/shim" \
+        $(pkg-config --cflags dbus-1) "$root/tests/pam_test.c" "$root/shim/pam.c" \
+        $(pkg-config --libs dbus-1) -o "$out/pam_test"
     sh "$root/tests/bus_test.sh"
 else
     echo "authd: libdbus-1 not available; skipping the bus test"

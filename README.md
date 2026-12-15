@@ -56,6 +56,13 @@ Unknown keys are errors, and a service without auth rules denies.
   answer)` returns the next challenge or the result, and `End(handle)`
   drops the session.
 
+## PAM shim
+
+`libpam.so` is built beside the daemon from `shim/pam.c` with the header in
+`include/security/pam_appl.h`.  Applications keep calling
+`pam_start`/`pam_authenticate`/`pam_acct_mgmt`; the shim forwards the stack to
+authd over D-Bus and runs the application's conversation callback locally.
+
 ## Building
 
 ```sh

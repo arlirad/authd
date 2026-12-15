@@ -82,4 +82,10 @@ respond=$(call Respond "uint32:$handle" array:byte:110,111,112,101)
 echo "$respond"
 printf '%s\n' "$respond" | grep -qv 'int32 0'
 
+DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice
+if DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
+    echo "bus_test: the pam shim accepted a wrong password" >&2
+    exit 1
+fi
+
 echo "authd: bus test passed"

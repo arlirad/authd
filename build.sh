@@ -80,3 +80,21 @@ done
     "$sysroot/lib/libc.so" "$builtins"
 
 echo "authd: built $out/bin/authd"
+
+# The PAM shim is a shared library, not a program: applications link -lpam
+# and the shim forwards the stack to authd over D-Bus.
+mkdir -p "$out/lib"
+
+"$clang" --target="$target" -fPIC -ffreestanding -fno-builtin \
+    -fno-stack-protector -fno-asynchronous-unwind-tables $arch_flags \
+    -nostdinc -isystem "$resource_dir/include" \
+    -isystem "$sysroot/lib/include" -isystem "$sysroot/include" \
+    -I"$root/include" -I"$root/shim" -I"$sysroot/lib/include/dbus-1.0" \
+    -Wall -Wextra -Werror \
+    -c "$root/shim/pam.c" -o "$out/obj/pam.o"
+
+"$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-shared \
+    -o "$out/lib/libpam.so" "$out/obj/pam.o" \
+    "$sysroot/lib/libdbus-1.so.3" "$sysroot/lib/libc.so" "$builtins"
+
+echo "authd: built $out/lib/libpam.so"
