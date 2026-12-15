@@ -27,6 +27,9 @@ mkdir -p "$work/etc/authd/services"
 
 cat >"$work/etc/authd/authd.yaml" <<EOF
 credential_store: $work/authd.db
+account_store: $work/accounts.db
+passwd_file: $work/passwd
+group_file: $work/group
 lockout_state: $work/faillock
 deny: 3
 unlock_seconds: 3600
@@ -39,6 +42,9 @@ auth:
 account:
   - module: faillock
 EOF
+
+printf 'root:x:0:0:root:/root:/bin/zsh\n' >"$work/passwd"
+printf 'root:x:0:\nwheel:x:10:root\ndisk:x:20:\n' >"$work/group"
 
 printf 'secret\nsecret\n' | "$binary" -d "$work/etc/authd" --passwd alice >/dev/null
 
@@ -82,8 +88,44 @@ respond=$(call Respond "uint32:$handle" array:byte:110,111,112,101)
 echo "$respond"
 printf '%s\n' "$respond" | grep -qv 'int32 0'
 
+created=$(call CreateUser string:carol uint32:0 uint32:0 string: string:/bin/zsh \
+    string:Carol array:string:wheel)
+echo "$created"
+grep -q '^carol:' "$work/passwd"
+grep -q 'wheel:.*carol' "$work/group"
+
+call ModifyUser string:carol uint32:0 uint32:0 string:/home/carol \
+    string:/bin/dash string:Carol string:carol array:string:wheel,disk \
+    boolean:true >/dev/null
+grep -q 'carol:.*:/bin/dash' "$work/passwd"
+grep -q 'disk:.*carol' "$work/group"
+
+call DeleteUser string:carol boolean:false >/dev/null
+if grep -q '^carol:' "$work/passwd"; then
+    echo "bus_test: the deleted account is still in passwd" >&2
+    exit 1
+fi
+
 DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice
-if DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
+if created=$(call CreateUser string:carol uint32:0 uint32:0 string: string:/bin/zsh \
+    string:Carol array:string:wheel)
+echo "$created"
+grep -q '^carol:' "$work/passwd"
+grep -q 'wheel:.*carol' "$work/group"
+
+call ModifyUser string:carol uint32:0 uint32:0 string:/home/carol \
+    string:/bin/dash string:Carol string:carol array:string:wheel,disk \
+    boolean:true >/dev/null
+grep -q 'carol:.*:/bin/dash' "$work/passwd"
+grep -q 'disk:.*carol' "$work/group"
+
+call DeleteUser string:carol boolean:false >/dev/null
+if grep -q '^carol:' "$work/passwd"; then
+    echo "bus_test: the deleted account is still in passwd" >&2
+    exit 1
+fi
+
+DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
     echo "bus_test: the pam shim accepted a wrong password" >&2
     exit 1
 fi

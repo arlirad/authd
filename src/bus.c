@@ -1,11 +1,13 @@
 #include "bus.h"
 
+#include "accounts.h"
 #include "session.h"
 
 #include <dbus/dbus.h>
 
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char bus_name[]       = "org.astia.Auth";
 static const char object_path[]    = "/org/astia/Auth";
@@ -90,6 +92,180 @@ static void send_outcome(DBusConnection* connection, DBusMessage* message,
     dbus_int32_t result = outcome->pending ? 0 : outcome->result;
 
     dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &result);
+
+    dbus_connection_send(connection, reply, NULL);
+    dbus_message_unref(reply);
+}
+
+
+struct reader {
+    DBusMessageIter iter;
+    int             ok;
+};
+
+static struct reader reader_open(DBusMessage* message) {
+    struct reader reader;
+
+    memset(&reader, 0, sizeof reader);
+    reader.ok = dbus_message_iter_init(message, &reader.iter) ? 1 : 0;
+
+    return reader;
+}
+
+static const char* reader_string(struct reader* reader) {
+    const char* value = NULL;
+
+    if (!reader->ok ||
+        dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_STRING) {
+        reader->ok = 0;
+
+        return NULL;
+    }
+
+    dbus_message_iter_get_basic(&reader->iter, &value);
+    dbus_message_iter_next(&reader->iter);
+
+    return value;
+}
+
+static unsigned reader_uint32(struct reader* reader) {
+    dbus_uint32_t value = 0;
+
+    if (!reader->ok ||
+        dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_UINT32) {
+        reader->ok = 0;
+
+        return 0;
+    }
+
+    dbus_message_iter_get_basic(&reader->iter, &value);
+    dbus_message_iter_next(&reader->iter);
+
+    return value;
+}
+
+static int reader_boolean(struct reader* reader) {
+    dbus_bool_t value = 0;
+
+    if (!reader->ok ||
+        dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_BOOLEAN) {
+        reader->ok = 0;
+
+        return 0;
+    }
+
+    dbus_message_iter_get_basic(&reader->iter, &value);
+    dbus_message_iter_next(&reader->iter);
+
+    return value != 0;
+}
+
+static unsigned reader_strings(struct reader* reader, const char** values,
+                               unsigned max) {
+    if (!reader->ok ||
+        dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_ARRAY) {
+        reader->ok = 0;
+
+        return 0;
+    }
+
+    DBusMessageIter array;
+
+    dbus_message_iter_recurse(&reader->iter, &array);
+
+    unsigned count = 0;
+
+    while (dbus_message_iter_get_arg_type(&array) == DBUS_TYPE_STRING) {
+        if (count == max) {
+            reader->ok = 0;
+
+            return 0;
+        }
+
+        dbus_message_iter_get_basic(&array, &values[count]);
+        ++count;
+        dbus_message_iter_next(&array);
+    }
+
+    dbus_message_iter_next(&reader->iter);
+
+    return count;
+}
+
+static DBusMessage* call(DBusConnection* connection, DBusMessage* message) {
+    DBusError error;
+
+    dbus_error_init(&error);
+
+    DBusMessage* reply =
+        dbus_connection_send_with_reply_and_block(connection, message, 25000, &error);
+
+    if (reply == NULL && dbus_error_is_set(&error))
+        dbus_error_free(&error);
+
+    return reply;
+}
+
+/// Account changes are privileged: the caller must run as the same user the
+/// broker runs as (root on a real system).  The uid comes from the bus daemon,
+/// never from the message.
+static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
+    const char* sender = dbus_message_get_sender(message);
+
+    if (sender == NULL)
+        return 1;
+
+    DBusMessage* request =
+        dbus_message_new_method_call(DBUS_SERVICE_DBUS, DBUS_PATH_DBUS,
+                                     DBUS_INTERFACE_DBUS, "GetConnectionUnixUser");
+
+    if (request == NULL)
+        return 0;
+
+    dbus_message_append_args(request, DBUS_TYPE_STRING, &sender, DBUS_TYPE_INVALID);
+
+    DBusMessage* reply = call(connection, request);
+
+    dbus_message_unref(request);
+
+    if (reply == NULL)
+        return 0;
+
+    dbus_uint32_t uid = ~0u;
+
+    const int ok = dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &uid,
+                                        DBUS_TYPE_INVALID);
+
+    dbus_message_unref(reply);
+
+    return ok && uid == (dbus_uint32_t) geteuid();
+}
+
+static void send_empty(DBusConnection* connection, DBusMessage* message) {
+    DBusMessage* reply = dbus_message_new_method_return(message);
+
+    if (reply == NULL)
+        return;
+
+    dbus_connection_send(connection, reply, NULL);
+    dbus_message_unref(reply);
+}
+
+static void send_ids(DBusConnection* connection, DBusMessage* message, unsigned uid,
+                     unsigned gid) {
+    DBusMessage* reply = dbus_message_new_method_return(message);
+
+    if (reply == NULL)
+        return;
+
+    DBusMessageIter iter;
+
+    dbus_message_iter_init_append(reply, &iter);
+
+    dbus_uint32_t values[2] = {uid, gid};
+
+    dbus_message_iter_append_basic(&iter, DBUS_TYPE_UINT32, &values[0]);
+    dbus_message_iter_append_basic(&iter, DBUS_TYPE_UINT32, &values[1]);
 
     dbus_connection_send(connection, reply, NULL);
     dbus_message_unref(reply);
@@ -183,6 +359,138 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
             dbus_connection_send(connection, reply, NULL);
             dbus_message_unref(reply);
         }
+
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
+
+
+    if (dbus_message_is_method_call(message, interface_name, "CreateUser")) {
+        if (!caller_allowed(connection, message)) {
+            send_error(connection, message, "permission denied");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct reader reader = reader_open(message);
+
+        const char*   name   = reader_string(&reader);
+        const unsigned uid   = reader_uint32(&reader);
+        const unsigned gid   = reader_uint32(&reader);
+        const char*    home  = reader_string(&reader);
+        const char*    shell = reader_string(&reader);
+        const char*    gecos = reader_string(&reader);
+        const char*    groups[16];
+        const unsigned group_count = reader_strings(&reader, groups, 16);
+
+        if (!reader.ok || name == NULL) {
+            send_error(connection, message, "CreateUser expects name, ids, home, shell, gecos, groups");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct authd_account_request request;
+
+        memset(&request, 0, sizeof request);
+
+        request.name        = name;
+        request.uid         = uid;
+        request.gid         = gid;
+        request.home        = home;
+        request.shell       = shell;
+        request.gecos       = gecos;
+        request.groups      = groups;
+        request.group_count = group_count;
+
+        unsigned assigned_uid = 0;
+        unsigned assigned_gid = 0;
+
+        if (authd_account_create(state->config, &request, &assigned_uid,
+                                 &assigned_gid, error, sizeof error) != 0)
+            send_error(connection, message, error);
+        else
+            send_ids(connection, message, assigned_uid, assigned_gid);
+
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
+
+    if (dbus_message_is_method_call(message, interface_name, "ModifyUser")) {
+        if (!caller_allowed(connection, message)) {
+            send_error(connection, message, "permission denied");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct reader reader = reader_open(message);
+
+        const char*    name     = reader_string(&reader);
+        const unsigned uid      = reader_uint32(&reader);
+        const unsigned gid      = reader_uint32(&reader);
+        const char*    home     = reader_string(&reader);
+        const char*    shell    = reader_string(&reader);
+        const char*    gecos    = reader_string(&reader);
+        const char*    new_name = reader_string(&reader);
+        const char*    groups[16];
+        const unsigned group_count = reader_strings(&reader, groups, 16);
+        const int      have_groups = reader_boolean(&reader);
+
+        if (!reader.ok || name == NULL) {
+            send_error(connection, message, "ModifyUser expects name, ids, home, shell, gecos, new name, groups, replace");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct authd_account_request request;
+
+        memset(&request, 0, sizeof request);
+
+        request.name        = name;
+        request.uid         = uid;
+        request.gid         = gid;
+        request.home        = home;
+        request.shell       = shell;
+        request.gecos       = gecos;
+        request.new_name    = new_name;
+        request.groups      = groups;
+        request.group_count = group_count;
+        request.have_groups = have_groups;
+
+        if (authd_account_modify(state->config, &request, error, sizeof error) != 0)
+            send_error(connection, message, error);
+        else
+            send_empty(connection, message);
+
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
+
+    if (dbus_message_is_method_call(message, interface_name, "DeleteUser")) {
+        if (!caller_allowed(connection, message)) {
+            send_error(connection, message, "permission denied");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct reader reader = reader_open(message);
+
+        const char* name        = reader_string(&reader);
+        const int   remove_home = reader_boolean(&reader);
+
+        if (!reader.ok || name == NULL) {
+            send_error(connection, message, "DeleteUser expects name and remove-home");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct authd_account_request request;
+
+        memset(&request, 0, sizeof request);
+
+        request.name        = name;
+        request.remove_home = remove_home;
+
+        if (authd_account_delete(state->config, &request, error, sizeof error) != 0)
+            send_error(connection, message, error);
+        else
+            send_empty(connection, message);
 
         return DBUS_HANDLER_RESULT_HANDLED;
     }

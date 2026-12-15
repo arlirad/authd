@@ -579,7 +579,8 @@ int authd_account_modify(const struct authd_config*           config,
         return fail(error, error_size, "%s: no such account", request->name);
     }
 
-    if (request->new_name != NULL && request->new_name[0] != '\0') {
+    if (request->new_name != NULL && request->new_name[0] != '\0' &&
+        strcmp(request->new_name, request->name) != 0) {
         if (!name_ok(request->new_name) ||
             exists(database, "SELECT 1 FROM users WHERE name = ?1",
                    request->new_name) != 0) {
