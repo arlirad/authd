@@ -24,7 +24,7 @@ static int usage(void) {
  * bytes untouched: there is no echo to suppress there. */
 static int read_line_hidden(char* out, int capacity) {
     struct termios original;
-    int echo_hidden = 0;
+    int            echo_hidden = 0;
 
     if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original) == 0) {
         struct termios hidden = original;
@@ -73,7 +73,8 @@ static int stdin_conversation(void* context, const struct authd_message* message
         const int read_result =
             messages[index].type == authd_prompt_echo_off
                 ? read_line_hidden(responses[index].text, (int) responses[index].capacity)
-                : (fgets(responses[index].text, (int) responses[index].capacity, stdin) == NULL
+                : (fgets(responses[index].text, (int) responses[index].capacity, stdin) ==
+                           NULL
                        ? -1
                        : 0);
         if (read_result != 0)
