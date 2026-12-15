@@ -44,6 +44,9 @@ struct authd_service {
 
 struct authd_config {
     char   credential_store[authd_path_max];
+    char   account_store[authd_path_max];
+    char   passwd_file[authd_path_max];
+    char   group_file[authd_path_max];
     char   lockout_state[authd_path_max];
     unsigned retry;
     unsigned deny;

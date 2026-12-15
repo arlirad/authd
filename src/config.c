@@ -421,6 +421,21 @@ static int load_defaults_document(const struct yaml_value* root, const char* pat
                        error, error_size) != 0)
                 return -1;
         }
+        else if (strcmp(key, "account_store") == 0) {
+            if (scalar(root, key, config->account_store, authd_path_max, true, path,
+                       error, error_size) != 0)
+                return -1;
+        }
+        else if (strcmp(key, "passwd_file") == 0) {
+            if (scalar(root, key, config->passwd_file, authd_path_max, true, path, error,
+                       error_size) != 0)
+                return -1;
+        }
+        else if (strcmp(key, "group_file") == 0) {
+            if (scalar(root, key, config->group_file, authd_path_max, true, path, error,
+                       error_size) != 0)
+                return -1;
+        }
         else if (strcmp(key, "lockout_state") == 0) {
             if (scalar(root, key, config->lockout_state, authd_path_max, true, path, error,
                        error_size) != 0)
@@ -470,6 +485,9 @@ int authd_config_load(const char* directory, struct authd_config* config, char* 
     memset(config, 0, sizeof *config);
 
     copy_text(config->credential_store, authd_path_max, "/var/authd/passwd.db");
+    copy_text(config->account_store, authd_path_max, "/var/authd/accounts.db");
+    copy_text(config->passwd_file, authd_path_max, "/etc/passwd");
+    copy_text(config->group_file, authd_path_max, "/etc/group");
     copy_text(config->lockout_state, authd_path_max, "/var/authd/faillock");
     config->retry          = 3;
     config->deny           = 5;

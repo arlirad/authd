@@ -34,7 +34,7 @@ $cc $common "$root/tests/session_test.c" "$root/src/session.c" \
 
 if pkg-config --exists dbus-1 2>/dev/null; then
     # shellcheck disable=SC2046
-    $cc $common $(pkg-config --cflags dbus-1) "$root"/src/*.c \
+    $cc $common -D_DEFAULT_SOURCE $(pkg-config --cflags dbus-1) "$root"/src/*.c \
         "$root/vendor/astiautils/src/yaml.c" $(pkg-config --libs dbus-1) \
         -lsqlite3 -o "$out/authd"
     $cc -std=c11 -Wall -Wextra -Werror -I"$root/include" -I"$root/shim" \
@@ -44,5 +44,10 @@ if pkg-config --exists dbus-1 2>/dev/null; then
 else
     echo "authd: libdbus-1 not available; skipping the bus test"
 fi
+
+$cc $common -D_DEFAULT_SOURCE "$root/tests/accounts_test.c" "$root/src/accounts.c" \
+    "$root/src/config.c" "$root/vendor/astiautils/src/yaml.c" -lsqlite3 \
+    -o "$out/accounts_test"
+"$out/accounts_test"
 
 echo "authd: all host tests passed"
