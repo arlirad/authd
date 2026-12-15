@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <termios.h>
 #include <unistd.h>
 
 static const char authd_default_directory[] = "/etc/authd";
@@ -19,10 +20,34 @@ static int usage(void) {
     return 2;
 }
 
+/* Read one line with terminal echo disabled.  A pipe or file keeps its
+ * bytes untouched: there is no echo to suppress there. */
+static int read_line_hidden(char* out, int capacity) {
+    struct termios original;
+
+    int echo_hidden = 0;
+
+    if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original) == 0) {
+        struct termios hidden = original;
+
+        hidden.c_lflag &= ~(tcflag_t) ECHO;
+        echo_hidden = tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden) == 0;
+    }
+
+    const int result = fgets(out, capacity, stdin) == NULL ? -1 : 0;
+
+    if (echo_hidden) {
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &original);
+        fputc('\n', stderr);
+    }
+
+    return result;
+}
+
 static int read_password(const char* prompt, char* out, size_t capacity) {
     fprintf(stderr, "%s", prompt);
 
-    if (fgets(out, (int) capacity, stdin) == NULL)
+    if (read_line_hidden(out, (int) capacity) != 0)
         return -1;
 
     const size_t length = strlen(out);
@@ -47,7 +72,14 @@ static int stdin_conversation(void* context, const struct authd_message* message
             continue;
         }
 
-        if (fgets(responses[index].text, (int) responses[index].capacity, stdin) == NULL)
+        const int read_result =
+            messages[index].type == authd_prompt_echo_off
+                ? read_line_hidden(responses[index].text, (int) responses[index].capacity)
+                : (fgets(responses[index].text, (int) responses[index].capacity, stdin) ==
+                           NULL
+                       ? -1
+                       : 0);
+        if (read_result != 0)
             return -1;
 
         const size_t length = strlen(responses[index].text);
