@@ -10,12 +10,15 @@ static const char authd_bus_name[]  = "org.astia.Auth";
 static const char authd_path[]      = "/org/astia/Auth";
 static const char authd_interface[] = "org.astia.Auth";
 
+enum { pam_env_max = 16 };
+
 struct pam_handle {
     char                   service[64];
     char                   user[64];
     char                   tty[64];
     const struct pam_conv* conversation;
     int                    authenticated;
+    char*                  environment[pam_env_max];
 };
 
 static int copy_text(char* destination, size_t capacity, const char* source) {
@@ -53,6 +56,12 @@ int pam_start(const char* service_name, const char* user,
 
 int pam_end(pam_handle_t* pamh, int pam_status) {
     (void) pam_status;
+
+    if (pamh != NULL) {
+        for (int index = 0; index < pam_env_max; ++index) {
+            free(pamh->environment[index]);
+        }
+    }
 
     free(pamh);
 
@@ -419,4 +428,94 @@ const char* pam_strerror(pam_handle_t* pamh, int pam_status) {
     default:
         return "Unknown error";
     }
+}
+
+int pam_putenv(pam_handle_t* pamh, const char* name_value) {
+    if (pamh == NULL || name_value == NULL)
+        return PAM_SYSTEM_ERR;
+
+    const char*  equals      = strchr(name_value, '=');
+    const size_t name_length = equals != NULL ? (size_t) (equals - name_value) : strlen(name_value);
+    int          free_index  = -1;
+
+    for (int index = 0; index < pam_env_max; ++index) {
+        char* entry = pamh->environment[index];
+
+        if (entry == NULL) {
+            if (free_index < 0)
+                free_index = index;
+
+            continue;
+        }
+
+        if (strncmp(entry, name_value, name_length) == 0 && entry[name_length] == '=') {
+            free(entry);
+            pamh->environment[index] = NULL;
+            free_index               = index;
+
+            if (equals == NULL)
+                return PAM_SUCCESS;
+        }
+    }
+
+    if (equals == NULL)
+        return PAM_SUCCESS;
+
+    if (free_index < 0)
+        return PAM_BUF_ERR;
+
+    const size_t length = strlen(name_value) + 1;
+    char*        copy   = (char*) malloc(length);
+
+    if (copy == NULL)
+        return PAM_BUF_ERR;
+
+    memcpy(copy, name_value, length);
+    pamh->environment[free_index] = copy;
+
+    return PAM_SUCCESS;
+}
+
+char** pam_getenvlist(pam_handle_t* pamh) {
+    if (pamh == NULL)
+        return NULL;
+
+    size_t count = 0;
+
+    for (int index = 0; index < pam_env_max; ++index) {
+        if (pamh->environment[index] != NULL)
+            ++count;
+    }
+
+    char** list = (char**) calloc(count + 1, sizeof *list);
+
+    if (list == NULL)
+        return NULL;
+
+    size_t used = 0;
+
+    for (int index = 0; index < pam_env_max; ++index) {
+        const char* entry = pamh->environment[index];
+
+        if (entry == NULL)
+            continue;
+
+        const size_t length = strlen(entry) + 1;
+
+        list[used] = (char*) malloc(length);
+        if (list[used] == NULL) {
+            for (size_t done = 0; done < used; ++done) {
+                free(list[done]);
+            }
+
+            free(list);
+
+            return NULL;
+        }
+
+        memcpy(list[used], entry, length);
+        ++used;
+    }
+
+    return list;
 }

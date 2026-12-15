@@ -107,6 +107,8 @@ int pam_set_item(pam_handle_t* pamh, int item_type, const void* item);
 int pam_get_user(pam_handle_t* pamh, const char** user, const char* prompt);
 
 #define PAM_MAX_NUM_MSG 32
+int pam_putenv(pam_handle_t* pamh, const char* name_value);
+char** pam_getenvlist(pam_handle_t* pamh);
 
 const char* pam_strerror(pam_handle_t* pamh, int pam_status);
 
