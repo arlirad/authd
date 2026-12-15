@@ -385,7 +385,9 @@ int pam_set_item(pam_handle_t* pamh, int item_type, const void* item) {
                    ? PAM_SUCCESS
                    : PAM_SYSTEM_ERR;
     default:
-        return PAM_BAD_ITEM;
+        // Callers (sshd) set items this shim does not track; accepting them
+        // keeps the PAM setup from failing on bookkeeping it never reads.
+        return PAM_SUCCESS;
     }
 }
 
