@@ -75,6 +75,7 @@ done
 "$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-pie -Wl,-e,_start \
     -Wl,--dynamic-linker=/lib/ld.astia.so -Wl,-rpath-link,"$sysroot/lib" \
     -o "$out/bin/authd" "$crt0" $objects \
-    "$sysroot/lib/libsqlite3.a" "$sysroot/lib/libc.so" "$builtins"
+    "$sysroot/lib/libsqlite3.a" "$sysroot/lib/libdbus-1.so.3" \
+    "$sysroot/lib/libc.so" "$builtins"
 
 echo "authd: built $out/bin/authd"

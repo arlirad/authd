@@ -51,6 +51,10 @@ Unknown keys are errors, and a service without auth rules denies.
 - `authd --authenticate SERVICE USER` runs the stack, reading answers
   from standard input.
 - `authd --passwd USER` sets a credential in the store.
+- `authd --bus` serves `org.astia.Auth` on the system bus: `Begin(service,
+  user)` returns a handle, a challenge and a result, `Respond(handle,
+  answer)` returns the next challenge or the result, and `End(handle)`
+  drops the session.
 
 ## Building
 

@@ -1,8 +1,10 @@
+#include "bus.h"
 #include "config.h"
 #include "module.h"
 #include "store.h"
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +68,7 @@ int main(int argc, char** argv) {
     const char* user           = NULL;
     const char* passwd_user    = NULL;
     unsigned    iterations     = 0;
+    int         bus            = 0;
 
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "-d") == 0 || strcmp(argv[index], "--directory") == 0) {
@@ -89,6 +92,9 @@ int main(int argc, char** argv) {
                 return usage();
 
             passwd_user = argv[index];
+        }
+        else if (strcmp(argv[index], "--bus") == 0) {
+            bus = 1;
         }
         else if (strcmp(argv[index], "--iterations") == 0) {
             if (++index == argc)
@@ -137,6 +143,9 @@ int main(int argc, char** argv) {
 
         return 0;
     }
+
+    if (bus)
+        return authd_bus_run(&config);
 
     if (check != NULL) {
         printf("authd: %s ok: %u service(s)\n", directory, config.service_count);

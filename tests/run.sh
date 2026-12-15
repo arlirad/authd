@@ -32,4 +32,14 @@ $cc $common "$root/tests/session_test.c" "$root/src/session.c" \
     -lsqlite3 -o "$out/session_test"
 "$out/session_test"
 
+if pkg-config --exists dbus-1 2>/dev/null; then
+    # shellcheck disable=SC2046
+    $cc $common $(pkg-config --cflags dbus-1) "$root"/src/*.c \
+        "$root/vendor/astiautils/src/yaml.c" $(pkg-config --libs dbus-1) \
+        -lsqlite3 -o "$out/authd"
+    sh "$root/tests/bus_test.sh"
+else
+    echo "authd: libdbus-1 not available; skipping the bus test"
+fi
+
 echo "authd: all host tests passed"
