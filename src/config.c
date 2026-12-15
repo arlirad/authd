@@ -469,8 +469,8 @@ int authd_config_load(const char* directory, struct authd_config* config, char* 
                       size_t error_size) {
     memset(config, 0, sizeof *config);
 
-    copy_text(config->credential_store, authd_path_max, "/etc/authd/passwd");
-    copy_text(config->lockout_state, authd_path_max, "/var/lib/authd/faillock");
+    copy_text(config->credential_store, authd_path_max, "/var/authd/passwd.db");
+    copy_text(config->lockout_state, authd_path_max, "/var/authd/faillock");
     config->retry          = 3;
     config->deny           = 5;
     config->unlock_seconds = 600;

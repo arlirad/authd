@@ -3,6 +3,7 @@
 #include "store.h"
 
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -57,6 +58,8 @@ static int stdin_conversation(void* context, const struct authd_message* message
 }
 
 int main(int argc, char** argv) {
+    umask(0077);
+
     const char* directory      = authd_default_directory;
     const char* check          = NULL;
     const char* service_name   = NULL;
@@ -99,7 +102,13 @@ int main(int argc, char** argv) {
     }
 
     static struct authd_config config;
-    char                error[256] = {0};
+    char                       error[256] = {0};
+
+    if (authd_config_load(directory, &config, error, sizeof error) != 0) {
+        fprintf(stderr, "authd: %s\n", error);
+
+        return 1;
+    }
 
     if (passwd_user != NULL) {
         char first[128] = {0};
@@ -118,7 +127,7 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        if (authd_store_set("/etc/authd/passwd", passwd_user, first, iterations) != 0) {
+        if (authd_store_set(config.credential_store, passwd_user, first, iterations) != 0) {
             fprintf(stderr, "authd: cannot update the credential store\n");
 
             return 1;
@@ -127,12 +136,6 @@ int main(int argc, char** argv) {
         printf("authd: updated %s\n", passwd_user);
 
         return 0;
-    }
-
-    if (authd_config_load(directory, &config, error, sizeof error) != 0) {
-        fprintf(stderr, "authd: %s\n", error);
-
-        return 1;
     }
 
     if (check != NULL) {

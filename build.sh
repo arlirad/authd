@@ -39,6 +39,10 @@ if [ ! -f "$crt0" ]; then
     echo "authd: Astia crt0 missing: $crt0" >&2
     exit 1
 fi
+if [ ! -f "$sysroot/lib/libsqlite3.a" ]; then
+    echo "authd: Astia sqlite3 missing: $sysroot/lib/libsqlite3.a" >&2
+    exit 1
+fi
 
 resource_dir=$($clang --target="$target" -print-resource-dir)
 builtins=$(find "$resource_dir" -name "$builtins_glob" -print -quit 2>/dev/null || true)
@@ -71,6 +75,6 @@ done
 "$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-pie -Wl,-e,_start \
     -Wl,--dynamic-linker=/lib/ld.astia.so -Wl,-rpath-link,"$sysroot/lib" \
     -o "$out/bin/authd" "$crt0" $objects \
-    "$sysroot/lib/libc.so" "$builtins"
+    "$sysroot/lib/libsqlite3.a" "$sysroot/lib/libc.so" "$builtins"
 
 echo "authd: built $out/bin/authd"

@@ -124,7 +124,7 @@ static int test_defaults_without_files(void) {
     struct authd_config config;
 
     CHECK(authd_config_load(directory, &config, error, sizeof error) == 0);
-    CHECK(strcmp(config.credential_store, "/etc/authd/passwd") == 0);
+    CHECK(strcmp(config.credential_store, "/var/authd/passwd.db") == 0);
     CHECK(config.retry == 3);
     CHECK(config.deny == 5);
     CHECK(config.service_count == 0);
