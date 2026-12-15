@@ -106,6 +106,8 @@ int pam_get_item(const pam_handle_t* pamh, int item_type, const void** item);
 int pam_set_item(pam_handle_t* pamh, int item_type, const void* item);
 int pam_get_user(pam_handle_t* pamh, const char** user, const char* prompt);
 
+#define PAM_MAX_NUM_MSG 32
+
 const char* pam_strerror(pam_handle_t* pamh, int pam_status);
 
 #ifdef __cplusplus
