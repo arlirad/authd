@@ -24,10 +24,12 @@ static int usage(void) {
  * bytes untouched: there is no echo to suppress there. */
 static int read_line_hidden(char* out, int capacity) {
     struct termios original;
-    int            echo_hidden = 0;
+
+    int echo_hidden = 0;
 
     if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original) == 0) {
         struct termios hidden = original;
+
         hidden.c_lflag &= ~(tcflag_t) ECHO;
         echo_hidden = tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden) == 0;
     }
