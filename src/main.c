@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    struct authd_config config;
+    static struct authd_config config;
     char                error[256] = {0};
 
     if (passwd_user != NULL) {
