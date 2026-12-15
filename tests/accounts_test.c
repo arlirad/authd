@@ -134,8 +134,35 @@ static int test_lifecycle(void) {
     return 0;
 }
 
+static int test_import_keeps_empty_password(void) {
+    setup();
+
+    write_file(config.passwd_file,
+               "root:x:0:0:root:/root:/bin/zsh\n"
+               "user::1000:1000:User:/home/user:/bin/zsh\n");
+    write_file(config.group_file, "root:x:0:\nusers:x:1000:\n");
+
+    char error[256] = {0};
+
+    struct authd_account_request request;
+    memset(&request, 0, sizeof request);
+
+    request.name = "carol";
+
+    unsigned uid = 0;
+    unsigned gid = 0;
+
+    CHECK(authd_account_create(&config, &request, &uid, &gid, error, sizeof error) == 0);
+    CHECK(uid == 1001);
+    CHECK(contains(config.passwd_file, "user:x:1000:1000:User:/home/user:/bin/zsh"));
+    CHECK(contains(config.group_file, "users:x:1000:"));
+
+    return 0;
+}
+
 int main(void) {
     CHECK(test_lifecycle() == 0);
+    CHECK(test_import_keeps_empty_password() == 0);
 
     char command[512];
 

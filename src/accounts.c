@@ -217,14 +217,34 @@ static int write_file(const char* path, const char* text) {
 
 /// Imports /etc/passwd and /etc/group once, when the database is empty, so the
 /// first change keeps the accounts the system already has.
+static int split_fields(char* line, char* fields[], int max) {
+    int   count  = 0;
+    char* cursor = line;
+
+    while (count < max) {
+        fields[count++] = cursor;
+
+        char* colon = strchr(cursor, ':');
+
+        if (colon == NULL)
+            break;
+
+        *colon = '\0';
+        cursor = colon + 1;
+    }
+
+    return count;
+}
+
+/// Imports /etc/passwd and /etc/group once, when the database is empty, so the
+/// first change keeps the accounts the system already has.
 static int import_files(sqlite3* database, const struct authd_config* config) {
     sqlite3_stmt* count = NULL;
 
     if (statement(database, &count, "SELECT COUNT(*) FROM users") != 0)
         return -1;
 
-    const int users =
-        sqlite3_step(count) == SQLITE_ROW ? sqlite3_column_int(count, 0) : 0;
+    const int users = sqlite3_step(count) == SQLITE_ROW ? sqlite3_column_int(count, 0) : 0;
 
     sqlite3_finalize(count);
 
@@ -240,31 +260,25 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
 
     for (char* line = text; line != NULL && *line != '\0';) {
         char* newline = strchr(line, '\n');
+
         if (newline != NULL)
             *newline = '\0';
 
-        char     name[authd_name_max]  = {0};
-        char     gecos[authd_name_max] = {0};
-        char     home[authd_path_max]  = {0};
-        char     shell[authd_path_max] = {0};
-        unsigned uid                   = 0;
-        unsigned gid                   = 0;
+        char* fields[8] = {0};
 
-        if (sscanf(line, "%63[^:]:%*[^:]:%u:%u:%63[^:]:%255[^:]:%255s", name, &uid, &gid,
-                   gecos, home, shell) >= 4) {
+        if (split_fields(line, fields, 8) >= 4) {
             sqlite3_stmt* insert = NULL;
 
-            if (statement(
-                    database, &insert,
-                    "INSERT OR IGNORE INTO users"
-                    "(name, uid, gid, gecos, home, shell) VALUES(?1,?2,?3,?4,?5,?6)") ==
-                0) {
-                bind_text(insert, 1, name);
-                sqlite3_bind_int64(insert, 2, uid);
-                sqlite3_bind_int64(insert, 3, gid);
-                bind_text(insert, 4, gecos);
-                bind_text(insert, 5, home);
-                bind_text(insert, 6, shell);
+            if (statement(database, &insert,
+                          "INSERT OR IGNORE INTO users"
+                          "(name, uid, gid, gecos, home, shell) VALUES(?1,?2,?3,?4,?5,?6)"
+                          ) == 0) {
+                bind_text(insert, 1, fields[0]);
+                sqlite3_bind_int64(insert, 2, strtoul(fields[2], NULL, 10));
+                sqlite3_bind_int64(insert, 3, strtoul(fields[3], NULL, 10));
+                bind_text(insert, 4, fields[4] != NULL ? fields[4] : "");
+                bind_text(insert, 5, fields[5] != NULL ? fields[5] : "/");
+                bind_text(insert, 6, fields[6] != NULL ? fields[6] : "/bin/sh");
                 (void) sqlite3_step(insert);
                 sqlite3_finalize(insert);
             }
@@ -273,8 +287,7 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
         line = newline != NULL ? newline + 1 : NULL;
     }
 
-    if (text != NULL)
-        free(text);
+    free(text);
 
     text = NULL;
 
@@ -286,59 +299,53 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
 
     for (char* line = text; line != NULL && *line != '\0';) {
         char* newline = strchr(line, '\n');
+
         if (newline != NULL)
             *newline = '\0';
 
-        char     name[authd_name_max] = {0};
-        unsigned gid                  = 0;
+        char* fields[4] = {0};
 
-        if (sscanf(line, "%63[^:]:%*[^:]:%u", name, &gid) == 2) {
+        if (split_fields(line, fields, 4) >= 3) {
             sqlite3_stmt* insert = NULL;
 
             if (statement(database, &insert,
                           "INSERT OR IGNORE INTO groups(name, gid) VALUES(?1,?2)") == 0) {
-                bind_text(insert, 1, name);
-                sqlite3_bind_int64(insert, 2, gid);
+                bind_text(insert, 1, fields[0]);
+                sqlite3_bind_int64(insert, 2, strtoul(fields[2], NULL, 10));
                 (void) sqlite3_step(insert);
                 sqlite3_finalize(insert);
             }
 
-            char* members = strchr(line, ':');
+            char* members = fields[3];
 
-            if (members != NULL && (members = strchr(members + 1, ':')) != NULL &&
-                (members = strchr(members + 1, ':')) != NULL) {
-                ++members;
+            while (members != NULL && *members != '\0') {
+                char* comma = strchr(members, ',');
 
-                while (*members != '\0') {
-                    char* comma = strchr(members, ',');
-                    if (comma != NULL)
-                        *comma = '\0';
+                if (comma != NULL)
+                    *comma = '\0';
 
-                    sqlite3_stmt* join = NULL;
+                sqlite3_stmt* join = NULL;
 
-                    if (*members != '\0' &&
-                        statement(database, &join,
-                                  "INSERT OR IGNORE INTO members(group_name, user_name)"
-                                  "VALUES(?1,?2)") == 0) {
-                        bind_text(join, 1, name);
-                        bind_text(join, 2, members);
-                        (void) sqlite3_step(join);
-                        sqlite3_finalize(join);
-                    }
-
-                    if (comma == NULL)
-                        break;
-
-                    members = comma + 1;
+                if (statement(database, &join,
+                              "INSERT OR IGNORE INTO members(group_name, user_name)"
+                              "VALUES(?1,?2)") == 0) {
+                    bind_text(join, 1, fields[0]);
+                    bind_text(join, 2, members);
+                    (void) sqlite3_step(join);
+                    sqlite3_finalize(join);
                 }
+
+                if (comma == NULL)
+                    break;
+
+                members = comma + 1;
             }
         }
 
         line = newline != NULL ? newline + 1 : NULL;
     }
 
-    if (text != NULL)
-        free(text);
+    free(text);
 
     sqlite3_exec(database, "COMMIT", NULL, NULL, NULL);
 
