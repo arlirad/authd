@@ -94,6 +94,7 @@ mkdir -p "$out/lib"
     -c "$root/shim/pam.c" -o "$out/obj/pam.o"
 
 "$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-shared \
+    -Wl,-soname,libpam.so.0 \
     -o "$out/lib/libpam.so" "$out/obj/pam.o" \
     "$sysroot/lib/libdbus-1.so.3" "$sysroot/lib/libc.so" "$builtins"
 
