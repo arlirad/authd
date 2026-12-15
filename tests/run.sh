@@ -1,0 +1,28 @@
+#!/bin/sh
+# Host tests: configuration, credential store and stack control flow run
+# against the vendored YAML parser, without an Astia runtime.
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+out=${AUTHD_TEST_BUILD:-${TMPDIR:-/tmp}/authd-test}
+cc=${CC:-cc}
+
+mkdir -p "$out"
+
+common="-std=c11 -Wall -Wextra -Werror -pedantic -I$root/src -I$root/vendor/astiautils/include"
+
+$cc $common "$root/tests/config_test.c" "$root/src/config.c" \
+    "$root/vendor/astiautils/src/yaml.c" -o "$out/config_test"
+"$out/config_test"
+
+$cc $common "$root/tests/store_test.c" "$root/src/store.c" "$root/src/sha256.c" \
+    -o "$out/store_test"
+"$out/store_test"
+
+$cc $common "$root/tests/stack_test.c" "$root/src/stack.c" \
+    "$root/src/module_password.c" "$root/src/module_faillock.c" \
+    "$root/src/config.c" "$root/vendor/astiautils/src/yaml.c" \
+    "$root/src/store.c" "$root/src/sha256.c" -o "$out/stack_test"
+"$out/stack_test"
+
+echo "authd: all host tests passed"
