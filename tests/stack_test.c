@@ -6,13 +6,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(condition)                                                           \
-    do {                                                                           \
-        if (!(condition)) {                                                        \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__,        \
-                    #condition);                                                   \
-            return 1;                                                              \
-        }                                                                          \
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        if (!(condition)) {                                                  \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
 static enum authd_result fake_ok(struct authd_auth* auth, const struct authd_rule* rule) {
@@ -22,7 +22,7 @@ static enum authd_result fake_ok(struct authd_auth* auth, const struct authd_rul
     return authd_ok;
 }
 
-static enum authd_result fake_deny(struct authd_auth* auth,
+static enum authd_result fake_deny(struct authd_auth*       auth,
                                    const struct authd_rule* rule) {
     (void) auth;
     (void) rule;
@@ -30,7 +30,7 @@ static enum authd_result fake_deny(struct authd_auth* auth,
     return authd_denied;
 }
 
-static const struct authd_module ok_module = {"test-ok", fake_ok, fake_ok};
+static const struct authd_module ok_module   = {"test-ok", fake_ok, fake_ok};
 static const struct authd_module deny_module = {"test-deny", fake_deny, fake_deny};
 
 static const char* answer;
@@ -123,9 +123,11 @@ static int test_password_module(void) {
     add_rule(&service, authd_auth, "password", authd_required);
 
     answer = "secret";
+
     CHECK(run(&config, &service) == 0);
 
     answer = "wrong";
+
     CHECK(run(&config, &service) != 0);
 
     remove(config.credential_store);
@@ -141,8 +143,10 @@ static int test_faillock_module(void) {
     memset(&service, 0, sizeof service);
     snprintf(config.lockout_state, sizeof config.lockout_state,
              "/tmp/authd-stack-faillock-%d", (int) getpid());
+
     config.deny           = 1;
     config.unlock_seconds = 3600;
+
     snprintf(service.name, sizeof service.name, "faillock-test");
 
     remove(config.lockout_state);

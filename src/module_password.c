@@ -5,7 +5,7 @@
 
 enum { authd_password_max = 128 };
 
-static enum authd_result password_auth(struct authd_auth* auth,
+static enum authd_result password_auth(struct authd_auth*       auth,
                                        const struct authd_rule* rule) {
     (void) rule;
 
@@ -14,8 +14,8 @@ static enum authd_result password_auth(struct authd_auth* auth,
 
     char password[authd_password_max] = {0};
 
-    const struct authd_message message = {authd_prompt_echo_off, "Password:"};
-    struct authd_response       response = {password, sizeof password};
+    const struct authd_message message  = {authd_prompt_echo_off, "Password:"};
+    struct authd_response      response = {password, sizeof password};
 
     if (auth->conversation(auth->conversation_context, &message, 1, &response) != 0) {
         memset(password, 0, sizeof password);

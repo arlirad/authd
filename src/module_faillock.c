@@ -1,9 +1,9 @@
 #include "module.h"
+#include <sys/stat.h>
 
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 
 enum {
@@ -77,8 +77,8 @@ static int write_state(const char* path, const char* user,
 
     FILE* source = fopen(path, "r");
 
-    char text[authd_faillock_text_max];
-    size_t used = 0;
+    char   text[authd_faillock_text_max];
+    size_t used     = 0;
     int    replaced = 0;
 
     if (source != NULL) {
@@ -86,7 +86,6 @@ static int write_state(const char* path, const char* user,
 
         while (fgets(line, sizeof line, source) != NULL) {
             char* newline = strchr(line, '\n');
-
             if (newline != NULL)
                 *newline = '\0';
 
@@ -107,6 +106,7 @@ static int write_state(const char* path, const char* user,
             }
 
             memcpy(text + used, line, length);
+
             used += length;
             text[used++] = '\n';
         }
@@ -124,6 +124,7 @@ static int write_state(const char* path, const char* user,
             return -1;
 
         memcpy(text + used, line, (size_t) length);
+
         used += (size_t) length;
         text[used++] = '\n';
     }
@@ -186,6 +187,7 @@ void authd_faillock_record(const struct authd_config* config, const char* user) 
         state.failures = 0;
 
     ++state.failures;
+
     state.last = now;
 
     (void) write_state(config->lockout_state, user, &state);
@@ -205,7 +207,7 @@ void authd_faillock_clear(const struct authd_config* config, const char* user) {
     (void) write_state(config->lockout_state, user, &state);
 }
 
-static enum authd_result faillock_account(struct authd_auth* auth,
+static enum authd_result faillock_account(struct authd_auth*       auth,
                                           const struct authd_rule* rule) {
     (void) rule;
 
@@ -215,5 +217,4 @@ static enum authd_result faillock_account(struct authd_auth* auth,
     return locked_out(auth->config, auth->user, NULL) ? authd_denied : authd_ok;
 }
 
-const struct authd_module authd_faillock_module = {"faillock", NULL,
-                                                   faillock_account};
+const struct authd_module authd_faillock_module = {"faillock", NULL, faillock_account};

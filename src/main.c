@@ -2,20 +2,20 @@
 #include "config.h"
 #include "module.h"
 #include "store.h"
+#include <sys/stat.h>
 
 #include <stdio.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char authd_default_directory[] = "/etc/authd";
 
 static int usage(void) {
-    fprintf(stderr,
-            "usage: authd [-d DIR] --check\n"
-            "       authd [-d DIR] --authenticate SERVICE USER\n"
-            "       authd --passwd USER [--iterations N]\n");
+    fprintf(stderr, "usage: authd [-d DIR] --check\n"
+                    "       authd [-d DIR] --authenticate SERVICE USER\n"
+                    "       authd --passwd USER [--iterations N]\n");
+
     return 2;
 }
 
@@ -62,13 +62,14 @@ static int stdin_conversation(void* context, const struct authd_message* message
 int main(int argc, char** argv) {
     umask(0077);
 
-    const char* directory      = authd_default_directory;
-    const char* check          = NULL;
-    const char* service_name   = NULL;
-    const char* user           = NULL;
-    const char* passwd_user    = NULL;
-    unsigned    iterations     = 0;
-    int         bus            = 0;
+    const char* directory    = authd_default_directory;
+    const char* check        = NULL;
+    const char* service_name = NULL;
+    const char* user         = NULL;
+    const char* passwd_user  = NULL;
+
+    unsigned iterations = 0;
+    int      bus        = 0;
 
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "-d") == 0 || strcmp(argv[index], "--directory") == 0) {
@@ -108,7 +109,8 @@ int main(int argc, char** argv) {
     }
 
     static struct authd_config config;
-    char                       error[256] = {0};
+
+    char error[256] = {0};
 
     if (authd_config_load(directory, &config, error, sizeof error) != 0) {
         fprintf(stderr, "authd: %s\n", error);
@@ -117,7 +119,7 @@ int main(int argc, char** argv) {
     }
 
     if (passwd_user != NULL) {
-        char first[128] = {0};
+        char first[128]  = {0};
         char second[128] = {0};
 
         if (read_password("New password: ", first, sizeof first) != 0 ||
@@ -133,7 +135,8 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        if (authd_store_set(config.credential_store, passwd_user, first, iterations) != 0) {
+        if (authd_store_set(config.credential_store, passwd_user, first, iterations) !=
+            0) {
             fprintf(stderr, "authd: cannot update the credential store\n");
 
             return 1;

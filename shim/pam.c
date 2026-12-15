@@ -1,23 +1,21 @@
 #include "security/pam_appl.h"
-
 #include <dbus/dbus.h>
 
 #include <errno.h>
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static const char authd_bus_name[] = "org.astia.Auth";
-static const char authd_path[]     = "/org/astia/Auth";
+static const char authd_bus_name[]  = "org.astia.Auth";
+static const char authd_path[]      = "/org/astia/Auth";
 static const char authd_interface[] = "org.astia.Auth";
 
 struct pam_handle {
-    char                  service[64];
-    char                  user[64];
-    char                  tty[64];
+    char                   service[64];
+    char                   user[64];
+    char                   tty[64];
     const struct pam_conv* conversation;
-    int                   authenticated;
+    int                    authenticated;
 };
 
 static int copy_text(char* destination, size_t capacity, const char* source) {
@@ -124,6 +122,7 @@ static int parse_uint32(DBusMessageIter* iter, unsigned* value) {
     dbus_uint32_t raw = 0;
 
     dbus_message_iter_get_basic(iter, &raw);
+
     *value = raw;
 
     return 0;
@@ -136,6 +135,7 @@ static int parse_int32(DBusMessageIter* iter, int* value) {
     dbus_int32_t raw = 0;
 
     dbus_message_iter_get_basic(iter, &raw);
+
     *value = raw;
 
     return 0;
@@ -159,11 +159,13 @@ static int begin(DBusConnection* connection, const char* service, const char* us
         return -1;
 
     DBusMessageIter iter;
-    int             status = -1;
 
-    if (dbus_message_iter_init(reply, &iter) == TRUE && parse_uint32(&iter, handle) == 0 &&
-        dbus_message_iter_next(&iter) && read_bytes(&iter, challenge, capacity) == 0 &&
-        dbus_message_iter_next(&iter) && parse_int32(&iter, result) == 0)
+    int status = -1;
+
+    if (dbus_message_iter_init(reply, &iter) == TRUE &&
+        parse_uint32(&iter, handle) == 0 && dbus_message_iter_next(&iter) &&
+        read_bytes(&iter, challenge, capacity) == 0 && dbus_message_iter_next(&iter) &&
+        parse_int32(&iter, result) == 0)
         status = 0;
 
     dbus_message_unref(reply);
@@ -207,8 +209,8 @@ static int respond(DBusConnection* connection, unsigned handle, const char* answ
 }
 
 static void end(DBusConnection* connection, unsigned handle) {
-    DBusMessage* message = dbus_message_new_method_call(authd_bus_name, authd_path,
-                                                        authd_interface, "End");
+    DBusMessage* message =
+        dbus_message_new_method_call(authd_bus_name, authd_path, authd_interface, "End");
     if (message == NULL)
         return;
 
@@ -235,7 +237,6 @@ int pam_authenticate(pam_handle_t* pamh, int flags) {
     dbus_error_init(&error);
 
     DBusConnection* connection = dbus_bus_get(DBUS_BUS_SYSTEM, &error);
-
     if (connection == NULL) {
         dbus_error_free(&error);
 
@@ -244,18 +245,18 @@ int pam_authenticate(pam_handle_t* pamh, int flags) {
 
     dbus_connection_set_exit_on_disconnect(connection, 0);
 
-    unsigned handle   = 0;
-    int      result   = 0;
+    unsigned handle         = 0;
+    int      result         = 0;
     char     challenge[128] = {0};
 
-    if (begin(connection, pamh->service, pamh->user, &handle, challenge,
-              sizeof challenge, &result) != 0)
+    if (begin(connection, pamh->service, pamh->user, &handle, challenge, sizeof challenge,
+              &result) != 0)
         return PAM_SERVICE_ERR;
 
     while (challenge[0] != '\0') {
-        const struct pam_message  prompt = {PAM_PROMPT_ECHO_OFF, challenge};
+        const struct pam_message  prompt      = {PAM_PROMPT_ECHO_OFF, challenge};
         const struct pam_message* messages[1] = {&prompt};
-        struct pam_response*      responses  = NULL;
+        struct pam_response*      responses   = NULL;
 
         const int conversation = pamh->conversation->conv(
             1, messages, &responses, pamh->conversation->appdata_ptr);
@@ -269,8 +270,8 @@ int pam_authenticate(pam_handle_t* pamh, int flags) {
 
         const char* answer = responses[0].resp != NULL ? responses[0].resp : "";
 
-        const int status = respond(connection, handle, answer, challenge,
-                                   sizeof challenge, &result);
+        const int status =
+            respond(connection, handle, answer, challenge, sizeof challenge, &result);
 
         free(responses[0].resp);
         free(responses);

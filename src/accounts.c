@@ -1,14 +1,14 @@
 #include "accounts.h"
 
-#include <sqlite3.h>
+#include <sys/stat.h>
 
 #include <dirent.h>
 #include <errno.h>
+#include <sqlite3.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 enum {
@@ -47,30 +47,60 @@ static int name_ok(const char* name) {
     return 1;
 }
 
-static const char schema[] =
-    "CREATE TABLE IF NOT EXISTS users ("
-    "  name  TEXT PRIMARY KEY,"
-    "  uid   INTEGER NOT NULL UNIQUE,"
-    "  gid   INTEGER NOT NULL,"
-    "  gecos TEXT NOT NULL DEFAULT '',"
-    "  home  TEXT NOT NULL,"
-    "  shell TEXT NOT NULL"
-    ");"
-    "CREATE TABLE IF NOT EXISTS groups ("
-    "  name TEXT PRIMARY KEY,"
-    "  gid  INTEGER NOT NULL UNIQUE"
-    ");"
-    "CREATE TABLE IF NOT EXISTS members ("
-    "  group_name TEXT NOT NULL,"
-    "  user_name  TEXT NOT NULL,"
-    "  PRIMARY KEY (group_name, user_name)"
-    ");"
-    "PRAGMA user_version = 1;";
+static const char schema[] = "CREATE TABLE IF NOT EXISTS users ("
+                             "  name  TEXT PRIMARY KEY,"
+                             "  uid   INTEGER NOT NULL UNIQUE,"
+                             "  gid   INTEGER NOT NULL,"
+                             "  gecos TEXT NOT NULL DEFAULT '',"
+                             "  home  TEXT NOT NULL,"
+                             "  shell TEXT NOT NULL"
+                             ");"
+                             "CREATE TABLE IF NOT EXISTS groups ("
+                             "  name TEXT PRIMARY KEY,"
+                             "  gid  INTEGER NOT NULL UNIQUE"
+                             ");"
+                             "CREATE TABLE IF NOT EXISTS members ("
+                             "  group_name TEXT NOT NULL,"
+                             "  user_name  TEXT NOT NULL,"
+                             "  PRIMARY KEY (group_name, user_name)"
+                             ");"
+                             "PRAGMA user_version = 1;";
+
+/// Creates the directory that holds `path`, so the daemon owns its state.
+static void ensure_parent(const char* path) {
+    char parent[authd_path_max];
+
+    if (snprintf(parent, sizeof parent, "%s", path) >= (int) sizeof parent)
+        return;
+
+    char* slash = strrchr(parent, '/');
+
+    if (slash == NULL || slash == parent)
+        return;
+
+    *slash = '\0';
+
+    for (char* cursor = parent + 1; *cursor != '\0'; ++cursor) {
+        if (*cursor != '/')
+            continue;
+
+        *cursor = '\0';
+
+        (void) mkdir(parent, 0755);
+
+        *cursor = '/';
+    }
+
+    (void) mkdir(parent, 0755);
+}
 
 static int open_database(const char* path, sqlite3** database) {
+    ensure_parent(path);
+
     if (sqlite3_open_v2(path, database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
-                       NULL) != SQLITE_OK) {
+                        NULL) != SQLITE_OK) {
         sqlite3_close(*database);
+
         *database = NULL;
 
         return -1;
@@ -80,6 +110,7 @@ static int open_database(const char* path, sqlite3** database) {
 
     if (sqlite3_exec(*database, schema, NULL, NULL, NULL) != SQLITE_OK) {
         sqlite3_close(*database);
+
         *database = NULL;
 
         return -1;
@@ -110,8 +141,8 @@ static unsigned next_id(sqlite3* database, const char* sql) {
     if (sqlite3_step(query) == SQLITE_ROW) {
         const int found = sqlite3_column_int(query, 0) + 1;
 
-        value = found < (int) authd_account_min_id ? authd_account_min_id
-                                                   : (unsigned) found;
+        value =
+            found < (int) authd_account_min_id ? authd_account_min_id : (unsigned) found;
     }
 
     sqlite3_finalize(query);
@@ -141,7 +172,7 @@ static int load_file(const char* path, char** text) {
     if (file == NULL)
         return errno == ENOENT ? 0 : -1;
 
-    char*  buffer = (char*) malloc(authd_account_text_max);
+    char* buffer = (char*) malloc(authd_account_text_max);
     if (buffer == NULL) {
         fclose(file);
 
@@ -192,7 +223,8 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
     if (statement(database, &count, "SELECT COUNT(*) FROM users") != 0)
         return -1;
 
-    const int users = sqlite3_step(count) == SQLITE_ROW ? sqlite3_column_int(count, 0) : 0;
+    const int users =
+        sqlite3_step(count) == SQLITE_ROW ? sqlite3_column_int(count, 0) : 0;
 
     sqlite3_finalize(count);
 
@@ -208,25 +240,25 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
 
     for (char* line = text; line != NULL && *line != '\0';) {
         char* newline = strchr(line, '\n');
-
         if (newline != NULL)
             *newline = '\0';
 
-        char name[authd_name_max] = {0};
-        char gecos[authd_name_max] = {0};
-        char home[authd_path_max] = {0};
-        char shell[authd_path_max] = {0};
-        unsigned uid = 0;
-        unsigned gid = 0;
+        char     name[authd_name_max]  = {0};
+        char     gecos[authd_name_max] = {0};
+        char     home[authd_path_max]  = {0};
+        char     shell[authd_path_max] = {0};
+        unsigned uid                   = 0;
+        unsigned gid                   = 0;
 
         if (sscanf(line, "%63[^:]:%*[^:]:%u:%u:%63[^:]:%255[^:]:%255s", name, &uid, &gid,
                    gecos, home, shell) >= 4) {
             sqlite3_stmt* insert = NULL;
 
-            if (statement(database, &insert,
-                          "INSERT OR IGNORE INTO users"
-                          "(name, uid, gid, gecos, home, shell) VALUES(?1,?2,?3,?4,?5,?6)"
-                          ) == 0) {
+            if (statement(
+                    database, &insert,
+                    "INSERT OR IGNORE INTO users"
+                    "(name, uid, gid, gecos, home, shell) VALUES(?1,?2,?3,?4,?5,?6)") ==
+                0) {
                 bind_text(insert, 1, name);
                 sqlite3_bind_int64(insert, 2, uid);
                 sqlite3_bind_int64(insert, 3, gid);
@@ -254,12 +286,11 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
 
     for (char* line = text; line != NULL && *line != '\0';) {
         char* newline = strchr(line, '\n');
-
         if (newline != NULL)
             *newline = '\0';
 
-        char name[authd_name_max] = {0};
-        unsigned gid = 0;
+        char     name[authd_name_max] = {0};
+        unsigned gid                  = 0;
 
         if (sscanf(line, "%63[^:]:%*[^:]:%u", name, &gid) == 2) {
             sqlite3_stmt* insert = NULL;
@@ -273,6 +304,7 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
             }
 
             char* members = strchr(line, ':');
+
             if (members != NULL && (members = strchr(members + 1, ':')) != NULL &&
                 (members = strchr(members + 1, ':')) != NULL) {
                 ++members;
@@ -313,8 +345,8 @@ static int import_files(sqlite3* database, const struct authd_config* config) {
     return 0;
 }
 
-static int open_store(const struct authd_config* config, sqlite3** database,
-                      char* error, size_t error_size) {
+static int open_store(const struct authd_config* config, sqlite3** database, char* error,
+                      size_t error_size) {
     if (config == NULL || config->account_store[0] == '\0')
         return fail(error, error_size, "no account store");
 
@@ -324,6 +356,7 @@ static int open_store(const struct authd_config* config, sqlite3** database,
 
     if (import_files(*database, config) != 0) {
         sqlite3_close(*database);
+
         *database = NULL;
 
         return fail(error, error_size, "cannot import the account files");
@@ -351,7 +384,8 @@ int authd_account_sync(const struct authd_config* config, char* error,
             status = -1;
         }
         else {
-            char*  text = (char*) malloc(authd_account_text_max);
+            char* text = (char*) malloc(authd_account_text_max);
+
             size_t used = 0;
 
             if (text == NULL)
@@ -394,7 +428,8 @@ int authd_account_sync(const struct authd_config* config, char* error,
             status = -1;
         }
         else {
-            char*  text = (char*) malloc(authd_account_text_max);
+            char* text = (char*) malloc(authd_account_text_max);
+
             size_t used = 0;
 
             if (text == NULL)
@@ -402,7 +437,8 @@ int authd_account_sync(const struct authd_config* config, char* error,
 
             while (status == 0 && sqlite3_step(query) == SQLITE_ROW) {
                 const char* members = (const char*) sqlite3_column_text(query, 2);
-                const int   written = snprintf(
+
+                const int written = snprintf(
                     text + used, authd_account_text_max - used, "%s:x:%d:%s\n",
                     (const char*) sqlite3_column_text(query, 0),
                     sqlite3_column_int(query, 1), members != NULL ? members : "");
@@ -430,7 +466,7 @@ int authd_account_sync(const struct authd_config* config, char* error,
     return 0;
 }
 
-int authd_account_create(const struct authd_config*           config,
+int authd_account_create(const struct authd_config*          config,
                          const struct authd_account_request* request, unsigned* uid,
                          unsigned* gid, char* error, size_t error_size) {
     if (request == NULL || !name_ok(request->name))
@@ -441,9 +477,8 @@ int authd_account_create(const struct authd_config*           config,
     if (open_store(config, &database, error, error_size) != 0)
         return -1;
 
-    const int existing = exists(database, "SELECT 1 FROM users WHERE name = ?1",
-                                request->name);
-
+    const int existing =
+        exists(database, "SELECT 1 FROM users WHERE name = ?1", request->name);
     if (existing != 0) {
         sqlite3_close(database);
 
@@ -460,15 +495,16 @@ int authd_account_create(const struct authd_config*           config,
     if (assigned_gid == 0) {
         const int group_exists =
             exists(database, "SELECT 1 FROM groups WHERE name = ?1", request->name);
-
         if (group_exists == 1) {
             sqlite3_stmt* query = NULL;
 
             if (statement(database, &query, "SELECT gid FROM groups WHERE name = ?1") ==
                 0) {
                 bind_text(query, 1, request->name);
+
                 if (sqlite3_step(query) == SQLITE_ROW)
                     assigned_gid = (unsigned) sqlite3_column_int(query, 0);
+
                 sqlite3_finalize(query);
             }
         }
@@ -489,6 +525,7 @@ int authd_account_create(const struct authd_config*           config,
     }
 
     char home[authd_path_max];
+
     const char* shell = request->shell;
 
     if (request->home != NULL && request->home[0] != '\0')
@@ -500,7 +537,8 @@ int authd_account_create(const struct authd_config*           config,
         shell = "/bin/zsh";
 
     sqlite3_stmt* insert = NULL;
-    int           status = 0;
+
+    int status = 0;
 
     sqlite3_exec(database, "BEGIN IMMEDIATE", NULL, NULL, NULL);
 
@@ -562,7 +600,7 @@ int authd_account_create(const struct authd_config*           config,
     return 0;
 }
 
-int authd_account_modify(const struct authd_config*           config,
+int authd_account_modify(const struct authd_config*          config,
                          const struct authd_account_request* request, char* error,
                          size_t error_size) {
     if (request == NULL || !name_ok(request->name))
@@ -582,8 +620,8 @@ int authd_account_modify(const struct authd_config*           config,
     if (request->new_name != NULL && request->new_name[0] != '\0' &&
         strcmp(request->new_name, request->name) != 0) {
         if (!name_ok(request->new_name) ||
-            exists(database, "SELECT 1 FROM users WHERE name = ?1",
-                   request->new_name) != 0) {
+            exists(database, "SELECT 1 FROM users WHERE name = ?1", request->new_name) !=
+                0) {
             sqlite3_close(database);
 
             return fail(error, error_size, "%s: the new name is taken",
@@ -592,7 +630,8 @@ int authd_account_modify(const struct authd_config*           config,
     }
 
     sqlite3_stmt* update = NULL;
-    int           status = 0;
+
+    int status = 0;
 
     sqlite3_exec(database, "BEGIN IMMEDIATE", NULL, NULL, NULL);
 
@@ -622,9 +661,9 @@ int authd_account_modify(const struct authd_config*           config,
         sqlite3_finalize(update);
     }
 
-    const char* target =
-        request->new_name != NULL && request->new_name[0] != '\0' ? request->new_name
-                                                                 : request->name;
+    const char* target = request->new_name != NULL && request->new_name[0] != '\0'
+                             ? request->new_name
+                             : request->name;
 
     if (status == 0 && request->have_groups) {
         sqlite3_stmt* clear = NULL;
@@ -691,8 +730,9 @@ static int remove_tree(const char* path) {
     if (directory == NULL)
         return -1;
 
-    int            status = 0;
-    struct dirent* entry  = NULL;
+    int status = 0;
+
+    struct dirent* entry = NULL;
 
     while (status == 0 && (entry = readdir(directory)) != NULL) {
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
@@ -715,7 +755,7 @@ static int remove_tree(const char* path) {
     return status == 0 ? rmdir(path) : status;
 }
 
-int authd_account_delete(const struct authd_config*           config,
+int authd_account_delete(const struct authd_config*          config,
                          const struct authd_account_request* request, char* error,
                          size_t error_size) {
     if (request == NULL || !name_ok(request->name))
@@ -727,13 +767,15 @@ int authd_account_delete(const struct authd_config*           config,
         return -1;
 
     sqlite3_stmt* query = NULL;
-    char          home[authd_path_max] = {0};
+
+    char home[authd_path_max] = {0};
 
     if (statement(database, &query, "SELECT home FROM users WHERE name = ?1") == 0) {
         bind_text(query, 1, request->name);
 
         if (sqlite3_step(query) == SQLITE_ROW)
-            snprintf(home, sizeof home, "%s", (const char*) sqlite3_column_text(query, 0));
+            snprintf(home, sizeof home, "%s",
+                     (const char*) sqlite3_column_text(query, 0));
 
         sqlite3_finalize(query);
     }

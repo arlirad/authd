@@ -36,15 +36,15 @@ struct authd_sessions {
 /// on an unknown service or a full table, with `error` filled in.
 unsigned authd_session_begin(struct authd_sessions*     sessions,
                              const struct authd_config* config, const char* service,
-                             const char* user, struct authd_outcome* outcome,
-                             char* error, size_t error_size);
+                             const char* user, struct authd_outcome* outcome, char* error,
+                             size_t error_size);
 
 /// Records one answer and re-runs the stack.  Returns 0 on success, -1 for an
 /// unknown handle or a full answer list.
 int authd_session_respond(struct authd_sessions*     sessions,
                           const struct authd_config* config, unsigned handle,
-                          const char* answer, struct authd_outcome* outcome,
-                          char* error, size_t error_size);
+                          const char* answer, struct authd_outcome* outcome, char* error,
+                          size_t error_size);
 
 /// Drops the session.  Returns 0 when it existed.
 int authd_session_end(struct authd_sessions* sessions, unsigned handle);

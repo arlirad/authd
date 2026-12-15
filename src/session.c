@@ -26,6 +26,7 @@ static int session_conversation(void* context, const struct authd_message* messa
         if (run->session->answer_index == run->session->answer_count) {
             snprintf(run->session->challenge, sizeof run->session->challenge, "%s",
                      messages[index].text);
+
             run->auth->needs_input = 1;
 
             return -1;
@@ -43,10 +44,10 @@ static int run(const struct authd_config* config, struct authd_session* session,
     memset(outcome, 0, sizeof *outcome);
 
     const struct authd_service* service = authd_config_service(config, session->service);
-
     if (service == NULL) {
         snprintf(session->error, sizeof session->error, "unknown service %s",
                  session->service);
+
         outcome->result = -EINVAL;
 
         return 0;
@@ -73,8 +74,8 @@ static int run(const struct authd_config* config, struct authd_session* session,
 
     if (status == 1) {
         outcome->pending = 1;
-        snprintf(outcome->challenge, sizeof outcome->challenge, "%s",
-                 session->challenge);
+
+        snprintf(outcome->challenge, sizeof outcome->challenge, "%s", session->challenge);
 
         return 0;
     }
@@ -95,8 +96,8 @@ static struct authd_session* find(struct authd_sessions* sessions, unsigned hand
 
 unsigned authd_session_begin(struct authd_sessions*     sessions,
                              const struct authd_config* config, const char* service,
-                             const char* user, struct authd_outcome* outcome,
-                             char* error, size_t error_size) {
+                             const char* user, struct authd_outcome* outcome, char* error,
+                             size_t error_size) {
     if (sessions == NULL || config == NULL || service == NULL || user == NULL ||
         outcome == NULL)
         return 0;
@@ -116,6 +117,7 @@ unsigned authd_session_begin(struct authd_sessions*     sessions,
         memset(session, 0, sizeof *session);
 
         session->used = 1;
+
         snprintf(session->service, sizeof session->service, "%s", service);
         snprintf(session->user, sizeof session->user, "%s", user);
 
@@ -131,18 +133,16 @@ unsigned authd_session_begin(struct authd_sessions*     sessions,
 
 int authd_session_respond(struct authd_sessions*     sessions,
                           const struct authd_config* config, unsigned handle,
-                          const char* answer, struct authd_outcome* outcome,
-                          char* error, size_t error_size) {
+                          const char* answer, struct authd_outcome* outcome, char* error,
+                          size_t error_size) {
     struct authd_session* session = find(sessions, handle);
-
     if (session == NULL) {
         snprintf(error, error_size, "unknown session");
 
         return -1;
     }
 
-    if (answer == NULL ||
-        session->answer_count == authd_session_answers_max ||
+    if (answer == NULL || session->answer_count == authd_session_answers_max ||
         strlen(answer) >= authd_session_answer_max) {
         snprintf(error, error_size, "bad answer");
 
@@ -158,7 +158,6 @@ int authd_session_respond(struct authd_sessions*     sessions,
 
 int authd_session_end(struct authd_sessions* sessions, unsigned handle) {
     struct authd_session* session = find(sessions, handle);
-
     if (session == NULL)
         return -1;
 

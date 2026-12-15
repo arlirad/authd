@@ -4,8 +4,8 @@
 
 #include <dirent.h>
 #include <errno.h>
-#include <stdbool.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +46,7 @@ static int read_file(const char* path, char** text, size_t* length, char* error,
     }
 
     const long size = ftell(file);
+
     if (size < 0 || fseek(file, 0, SEEK_SET) != 0) {
         fclose(file);
 
@@ -67,6 +68,7 @@ static int read_file(const char* path, char** text, size_t* length, char* error,
     }
 
     buffer[size] = '\0';
+
     fclose(file);
 
     *text   = buffer;
@@ -75,10 +77,11 @@ static int read_file(const char* path, char** text, size_t* length, char* error,
     return 0;
 }
 
-static const struct yaml_value* parse_file(const char* path,
+static const struct yaml_value* parse_file(const char*           path,
                                            struct yaml_document* document, char* error,
                                            size_t error_size) {
-    char*  text   = NULL;
+    char* text = NULL;
+
     size_t length = 0;
 
     if (read_file(path, &text, &length, error, error_size) != 0)
@@ -103,7 +106,6 @@ static int scalar(const struct yaml_value* mapping, const char* key, char* out,
                   size_t capacity, bool required, const char* path, char* error,
                   size_t error_size) {
     const struct yaml_value* value = yaml_mapping_get(mapping, key);
-
     if (value == NULL) {
         if (!required)
             return 0;
@@ -131,7 +133,8 @@ static int number(const struct yaml_value* mapping, const char* key, unsigned* o
     if (text[0] == '\0')
         return 0;
 
-    char*         end = NULL;
+    char* end = NULL;
+
     const unsigned long parsed = strtoul(text, &end, 10);
 
     if (end == text || *end != '\0')
@@ -225,22 +228,19 @@ static int parse_rule(const struct yaml_value* value, struct authd_rule* rule,
         return fail(error, error_size, "%s: unknown control '%s'", path, control);
 
     const struct yaml_value* arguments = yaml_mapping_get(value, "args");
-
     if (arguments != NULL) {
         if (yaml_type_of(arguments) != YAML_SEQUENCE)
             return fail(error, error_size, "%s: args must be a sequence", path);
 
         const size_t count = yaml_sequence_count(arguments);
-
         if (count > authd_arguments_max)
             return fail(error, error_size, "%s: too many args", path);
 
         for (size_t index = 0; index < count; ++index) {
             const char* argument = yaml_scalar(yaml_sequence_at(arguments, index));
 
-            if (argument == NULL ||
-                copy_text(rule->arguments[rule->argument_count], authd_name_max,
-                          argument) != 0)
+            if (argument == NULL || copy_text(rule->arguments[rule->argument_count],
+                                              authd_name_max, argument) != 0)
                 return fail(error, error_size, "%s: bad args entry", path);
 
             ++rule->argument_count;
@@ -258,7 +258,6 @@ static int parse_group(const struct yaml_value* value, struct authd_service* ser
                     authd_group_name(group));
 
     const size_t count = yaml_sequence_count(value);
-
     if (count > authd_rules_max)
         return fail(error, error_size, "%s: too many %s rules", path,
                     authd_group_name(group));
@@ -266,7 +265,8 @@ static int parse_group(const struct yaml_value* value, struct authd_service* ser
     for (size_t index = 0; index < count; ++index) {
         struct authd_rule* rule = &service->rules[group][service->rule_count[group]];
 
-        if (parse_rule(yaml_sequence_at(value, index), rule, path, error, error_size) != 0)
+        if (parse_rule(yaml_sequence_at(value, index), rule, path, error, error_size) !=
+            0)
             return -1;
 
         ++service->rule_count[group];
@@ -287,17 +287,17 @@ static int parse_service_document(const struct yaml_value* root, const char* pat
         return fail(error, error_size, "%s: service name is too long", path);
 
     for (const struct yaml_value* entry = yaml_mapping_first(root); entry != NULL;
-         entry                       = yaml_next(entry)) {
+         entry                          = yaml_next(entry)) {
         const char* key = yaml_key(entry);
 
         enum authd_group group;
 
         if (strcmp(key, "executables") == 0) {
             if (yaml_type_of(entry) != YAML_SEQUENCE)
-                return fail(error, error_size, "%s: executables must be a sequence", path);
+                return fail(error, error_size, "%s: executables must be a sequence",
+                            path);
 
             const size_t count = yaml_sequence_count(entry);
-
             if (count > authd_executables_max)
                 return fail(error, error_size, "%s: too many executables", path);
 
@@ -325,8 +325,7 @@ static int parse_service_document(const struct yaml_value* root, const char* pat
 }
 
 static int parse_service(const char* path, const char* name,
-                         struct authd_service* service, char* error,
-                         size_t error_size) {
+                         struct authd_service* service, char* error, size_t error_size) {
     struct yaml_document parsed;
 
     const struct yaml_value* root = parse_file(path, &parsed, error, error_size);
@@ -362,10 +361,11 @@ static int load_services(const char* directory, struct authd_config* config, cha
             continue;
 
         const char* suffix = strrchr(entry->d_name, '.');
+
         if (suffix == NULL || strcmp(suffix, ".yaml") != 0)
             continue;
 
-        char name[authd_name_max];
+        char         name[authd_name_max];
         const size_t length = (size_t) (suffix - entry->d_name);
 
         if (length == 0 || length >= sizeof name) {
@@ -376,6 +376,7 @@ static int load_services(const char* directory, struct authd_config* config, cha
         }
 
         memcpy(name, entry->d_name, length);
+
         name[length] = '\0';
 
         if (config->service_count == authd_services_max) {
@@ -394,9 +395,8 @@ static int load_services(const char* directory, struct authd_config* config, cha
             break;
         }
 
-        status = parse_service(path, name, &config->services[config->service_count], error,
-                               error_size);
-
+        status = parse_service(path, name, &config->services[config->service_count],
+                               error, error_size);
         if (status == 0)
             ++config->service_count;
     }
@@ -413,7 +413,7 @@ static int load_defaults_document(const struct yaml_value* root, const char* pat
         return fail(error, error_size, "%s: the document must be a mapping", path);
 
     for (const struct yaml_value* entry = yaml_mapping_first(root); entry != NULL;
-         entry                       = yaml_next(entry)) {
+         entry                          = yaml_next(entry)) {
         const char* key = yaml_key(entry);
 
         if (strcmp(key, "credential_store") == 0) {
@@ -437,8 +437,8 @@ static int load_defaults_document(const struct yaml_value* root, const char* pat
                 return -1;
         }
         else if (strcmp(key, "lockout_state") == 0) {
-            if (scalar(root, key, config->lockout_state, authd_path_max, true, path, error,
-                       error_size) != 0)
+            if (scalar(root, key, config->lockout_state, authd_path_max, true, path,
+                       error, error_size) != 0)
                 return -1;
         }
         else if (strcmp(key, "retry") == 0) {
@@ -489,6 +489,7 @@ int authd_config_load(const char* directory, struct authd_config* config, char* 
     copy_text(config->passwd_file, authd_path_max, "/etc/passwd");
     copy_text(config->group_file, authd_path_max, "/etc/group");
     copy_text(config->lockout_state, authd_path_max, "/var/authd/faillock");
+
     config->retry          = 3;
     config->deny           = 5;
     config->unlock_seconds = 600;
@@ -508,7 +509,7 @@ int authd_config_load(const char* directory, struct authd_config* config, char* 
 }
 
 const struct authd_service* authd_config_service(const struct authd_config* config,
-                                                 const char*               name) {
+                                                 const char*                name) {
     for (unsigned index = 0; index < config->service_count; ++index) {
         if (strcmp(config->services[index].name, name) == 0)
             return &config->services[index];

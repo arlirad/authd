@@ -8,7 +8,8 @@ static const char* answer = "secret";
 
 static char* duplicate(const char* text) {
     const size_t length = strlen(text) + 1;
-    char*        copy   = malloc(length);
+
+    char* copy = malloc(length);
 
     if (copy != NULL)
         memcpy(copy, text, length);
@@ -28,9 +29,12 @@ static int conversation(int count, const struct pam_message** messages,
         if (messages[index]->msg_style == PAM_PROMPT_ECHO_OFF ||
             messages[index]->msg_style == PAM_PROMPT_ECHO_ON) {
             reply[index].resp = duplicate(answer);
+
             if (reply[index].resp == NULL) {
-                for (int done = 0; done < index; ++done)
+                for (int done = 0; done < index; ++done) {
                     free(reply[done].resp);
+                }
+
                 free(reply);
 
                 return PAM_BUF_ERR;
@@ -53,7 +57,7 @@ int main(int argc, char** argv) {
         answer = argv[2];
 
     struct pam_conv conversation_value = {conversation, NULL};
-    pam_handle_t*    handle            = NULL;
+    pam_handle_t*   handle             = NULL;
 
     int status = pam_start("test", user, &conversation_value, &handle);
     if (status != PAM_SUCCESS) {
@@ -63,9 +67,11 @@ int main(int argc, char** argv) {
     }
 
     status = pam_authenticate(handle, 0);
+
     printf("pam_test: authenticate %d (%s)\n", status, pam_strerror(handle, status));
 
     const int account = pam_acct_mgmt(handle, 0);
+
     printf("pam_test: account %d\n", account);
 
     pam_end(handle, status);

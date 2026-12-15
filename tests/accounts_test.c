@@ -6,13 +6,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(condition)                                                           \
-    do {                                                                           \
-        if (!(condition)) {                                                        \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__,        \
-                    #condition);                                                   \
-            return 1;                                                              \
-        }                                                                          \
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        if (!(condition)) {                                                  \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
 static struct authd_config config;
@@ -20,7 +20,6 @@ static char                base[128];
 
 static int write_file(const char* path, const char* text) {
     FILE* file = fopen(path, "w");
-
     if (file == NULL)
         return -1;
 
@@ -58,6 +57,7 @@ static void setup(void) {
     snprintf(base, sizeof base, "/tmp/authd-accounts-test-%d", (int) getpid());
 
     char command[512];
+
     snprintf(command, sizeof command, "rm -rf %s && mkdir -p %s", base, base);
     (void) system(command);
 
@@ -77,6 +77,7 @@ static int test_lifecycle(void) {
     unsigned gid        = 0;
 
     struct authd_account_request request;
+
     memset(&request, 0, sizeof request);
 
     request.name = "alice";
@@ -92,8 +93,8 @@ static int test_lifecycle(void) {
 
     const char* groups[] = {"wheel"};
 
-    request.name       = "bob";
-    request.groups     = groups;
+    request.name        = "bob";
+    request.groups      = groups;
     request.group_count = 1;
 
     CHECK(authd_account_create(&config, &request, &uid, &gid, error, sizeof error) == 0);
@@ -102,8 +103,8 @@ static int test_lifecycle(void) {
 
     memset(&request, 0, sizeof request);
 
-    request.name    = "alice";
-    request.shell   = "/bin/dash";
+    request.name     = "alice";
+    request.shell    = "/bin/dash";
     request.new_name = "alice2";
 
     CHECK(authd_account_modify(&config, &request, error, sizeof error) == 0);
@@ -137,6 +138,7 @@ int main(void) {
     CHECK(test_lifecycle() == 0);
 
     char command[512];
+
     snprintf(command, sizeof command, "rm -rf %s", base);
     (void) system(command);
 

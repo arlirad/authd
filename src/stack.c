@@ -120,7 +120,7 @@ int authd_run_group(struct authd_auth* auth, enum authd_group group, char* error
 
     for (unsigned index = 0; index < auth->service->rule_count[group] && !decided;
          ++index) {
-        const struct authd_rule* rule   = &auth->service->rules[group][index];
+        const struct authd_rule*   rule   = &auth->service->rules[group][index];
         const struct authd_module* module = authd_module_find(rule->module);
 
         if (module == NULL)

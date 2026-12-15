@@ -1,16 +1,16 @@
 #include "store.h"
 
+#include "config.h"
 #include "sha256.h"
-
-#include <sqlite3.h>
+#include <sys/stat.h>
 
 #include <errno.h>
 #include <fcntl.h>
+#include <sqlite3.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -51,7 +51,8 @@ static void hmac_sha256(const unsigned char* key, size_t key_length,
         outer[index] = block[index] ^ 0x5c;
     }
 
-    unsigned char        stage[AUTHD_SHA256_DIGEST_SIZE];
+    unsigned char stage[AUTHD_SHA256_DIGEST_SIZE];
+
     struct authd_sha256 hash;
 
     authd_sha256_init(&hash);
@@ -71,10 +72,12 @@ static void pbkdf2_sha256(const char* password, const unsigned char* salt,
     const size_t password_length = strlen(password);
 
     unsigned char message[authd_store_salt_max + 4];
+
     if (salt_length > authd_store_salt_max)
         salt_length = authd_store_salt_max;
 
     memcpy(message, salt, salt_length);
+
     message[salt_length]     = 0;
     message[salt_length + 1] = 0;
     message[salt_length + 2] = 0;
@@ -88,8 +91,8 @@ static void pbkdf2_sha256(const char* password, const unsigned char* salt,
     memcpy(out, block, sizeof block);
 
     for (unsigned index = 1; index < iterations; ++index) {
-        hmac_sha256((const unsigned char*) password, password_length, block,
-                    sizeof block, round);
+        hmac_sha256((const unsigned char*) password, password_length, block, sizeof block,
+                    round);
         memcpy(block, round, sizeof block);
 
         for (size_t byte = 0; byte < sizeof block; ++byte) {
@@ -118,7 +121,6 @@ static int random_salt(unsigned char* salt, size_t length) {
 
     while (got < length) {
         const ssize_t read_length = read(fd, salt + got, length - got);
-
         if (read_length <= 0) {
             close(fd);
 
@@ -137,23 +139,53 @@ static int random_salt(unsigned char* salt, size_t length) {
 /* SQLite store: one row per user.                                           */
 /* ------------------------------------------------------------------------- */
 
-static const char schema[] =
-    "CREATE TABLE IF NOT EXISTS credentials ("
-    "  user       TEXT PRIMARY KEY,"
-    "  algorithm  TEXT NOT NULL,"
-    "  iterations INTEGER NOT NULL,"
-    "  salt       BLOB NOT NULL,"
-    "  digest     BLOB NOT NULL,"
-    "  updated    INTEGER NOT NULL"
-    ");"
-    "PRAGMA user_version = 1;";
+static const char schema[] = "CREATE TABLE IF NOT EXISTS credentials ("
+                             "  user       TEXT PRIMARY KEY,"
+                             "  algorithm  TEXT NOT NULL,"
+                             "  iterations INTEGER NOT NULL,"
+                             "  salt       BLOB NOT NULL,"
+                             "  digest     BLOB NOT NULL,"
+                             "  updated    INTEGER NOT NULL"
+                             ");"
+                             "PRAGMA user_version = 1;";
+
+/// Creates the directory that holds `path`, so the daemon owns its state.
+static void ensure_parent(const char* path) {
+    char parent[authd_path_max];
+
+    if (snprintf(parent, sizeof parent, "%s", path) >= (int) sizeof parent)
+        return;
+
+    char* slash = strrchr(parent, '/');
+
+    if (slash == NULL || slash == parent)
+        return;
+
+    *slash = '\0';
+
+    for (char* cursor = parent + 1; *cursor != '\0'; ++cursor) {
+        if (*cursor != '/')
+            continue;
+
+        *cursor = '\0';
+
+        (void) mkdir(parent, 0755);
+
+        *cursor = '/';
+    }
+
+    (void) mkdir(parent, 0755);
+}
 
 static int open_database(const char* path, bool create, sqlite3** database) {
-    const int flags = create ? (SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)
-                             : SQLITE_OPEN_READONLY;
+    const int flags =
+        create ? (SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE) : SQLITE_OPEN_READONLY;
+
+    ensure_parent(path);
 
     if (sqlite3_open_v2(path, database, flags, NULL) != SQLITE_OK) {
         sqlite3_close(*database);
+
         *database = NULL;
 
         return -1;
@@ -164,6 +196,7 @@ static int open_database(const char* path, bool create, sqlite3** database) {
     if (create) {
         if (sqlite3_exec(*database, schema, NULL, NULL, NULL) != SQLITE_OK) {
             sqlite3_close(*database);
+
             *database = NULL;
 
             return -1;
@@ -188,21 +221,24 @@ static int find_user(sqlite3* database, const char* user,
     sqlite3_stmt* statement = NULL;
 
     if (sqlite3_prepare_v2(database,
-                          "SELECT iterations, salt, digest FROM credentials "
-                          "WHERE user = ?1",
-                          -1, &statement, NULL) != SQLITE_OK)
+                           "SELECT iterations, salt, digest FROM credentials "
+                           "WHERE user = ?1",
+                           -1, &statement, NULL) != SQLITE_OK)
         return -1;
 
     sqlite3_bind_text(statement, 1, user, -1, SQLITE_STATIC);
 
-    const int step = sqlite3_step(statement);
+    const int step   = sqlite3_step(statement);
     int       status = 0;
 
     if (step == SQLITE_ROW) {
-        const void* salt   = sqlite3_column_blob(statement, 1);
-        const int   salt_length   = sqlite3_column_bytes(statement, 1);
+        const void* salt = sqlite3_column_blob(statement, 1);
+
+        const int salt_length = sqlite3_column_bytes(statement, 1);
+
         const void* digest = sqlite3_column_blob(statement, 2);
-        const int   digest_length = sqlite3_column_bytes(statement, 2);
+
+        const int digest_length = sqlite3_column_bytes(statement, 2);
 
         out->iterations    = (unsigned) sqlite3_column_int64(statement, 0);
         out->salt_length   = salt_length;
@@ -212,6 +248,7 @@ static int find_user(sqlite3* database, const char* user,
             digest_length == (int) sizeof out->digest) {
             memcpy(out->salt, salt, (size_t) salt_length);
             memcpy(out->digest, digest, sizeof out->digest);
+
             status = 1;
         }
     }
@@ -271,9 +308,8 @@ int authd_store_verify(const char* path, const char* user, const char* password)
         unsigned char computed[AUTHD_SHA256_DIGEST_SIZE] = {0};
 
         if (credentials.salt_length > 0 && credentials.iterations != 0) {
-            pbkdf2_sha256(password, credentials.salt,
-                          (size_t) credentials.salt_length, credentials.iterations,
-                          computed);
+            pbkdf2_sha256(password, credentials.salt, (size_t) credentials.salt_length,
+                          credentials.iterations, computed);
 
             status = constant_time_equal(computed, credentials.digest,
                                          AUTHD_SHA256_DIGEST_SIZE)
@@ -298,7 +334,7 @@ int authd_store_set(const char* path, const char* user, const char* password,
     if (iterations < authd_store_iterations_min)
         iterations = authd_store_default_iterations();
 
-    unsigned char salt[authd_store_salt_size] = {0};
+    unsigned char salt[authd_store_salt_size]      = {0};
     unsigned char digest[AUTHD_SHA256_DIGEST_SIZE] = {0};
 
     if (random_salt(salt, sizeof salt) != 0)
@@ -314,16 +350,16 @@ int authd_store_set(const char* path, const char* user, const char* password,
     sqlite3_stmt* statement = NULL;
 
     if (sqlite3_prepare_v2(database,
-                          "INSERT INTO credentials"
-                          "(user, algorithm, iterations, salt, digest, updated)"
-                          "VALUES(?1, 'pbkdf2-sha256', ?2, ?3, ?4, ?5)"
-                          "ON CONFLICT(user) DO UPDATE SET"
-                          "  algorithm = excluded.algorithm,"
-                          "  iterations = excluded.iterations,"
-                          "  salt = excluded.salt,"
-                          "  digest = excluded.digest,"
-                          "  updated = excluded.updated",
-                          -1, &statement, NULL) != SQLITE_OK) {
+                           "INSERT INTO credentials"
+                           "(user, algorithm, iterations, salt, digest, updated)"
+                           "VALUES(?1, 'pbkdf2-sha256', ?2, ?3, ?4, ?5)"
+                           "ON CONFLICT(user) DO UPDATE SET"
+                           "  algorithm = excluded.algorithm,"
+                           "  iterations = excluded.iterations,"
+                           "  salt = excluded.salt,"
+                           "  digest = excluded.digest,"
+                           "  updated = excluded.updated",
+                           -1, &statement, NULL) != SQLITE_OK) {
         sqlite3_close(database);
 
         return -1;

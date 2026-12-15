@@ -2,7 +2,6 @@
 
 #include "accounts.h"
 #include "session.h"
-
 #include <dbus/dbus.h>
 
 #include <stdio.h>
@@ -63,7 +62,6 @@ static int read_bytes(DBusMessageIter* iter, char* out, size_t capacity) {
 static void send_error(DBusConnection* connection, DBusMessage* message,
                        const char* text) {
     DBusMessage* reply = dbus_message_new_error(message, "org.astia.Auth.Error", text);
-
     if (reply == NULL)
         return;
 
@@ -97,7 +95,6 @@ static void send_outcome(DBusConnection* connection, DBusMessage* message,
     dbus_message_unref(reply);
 }
 
-
 struct reader {
     DBusMessageIter iter;
     int             ok;
@@ -107,6 +104,7 @@ static struct reader reader_open(DBusMessage* message) {
     struct reader reader;
 
     memset(&reader, 0, sizeof reader);
+
     reader.ok = dbus_message_iter_init(message, &reader.iter) ? 1 : 0;
 
     return reader;
@@ -160,10 +158,8 @@ static int reader_boolean(struct reader* reader) {
     return value != 0;
 }
 
-static unsigned reader_strings(struct reader* reader, const char** values,
-                               unsigned max) {
-    if (!reader->ok ||
-        dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_ARRAY) {
+static unsigned reader_strings(struct reader* reader, const char** values, unsigned max) {
+    if (!reader->ok || dbus_message_iter_get_arg_type(&reader->iter) != DBUS_TYPE_ARRAY) {
         reader->ok = 0;
 
         return 0;
@@ -211,14 +207,11 @@ static DBusMessage* call(DBusConnection* connection, DBusMessage* message) {
 /// never from the message.
 static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
     const char* sender = dbus_message_get_sender(message);
-
     if (sender == NULL)
         return 1;
 
-    DBusMessage* request =
-        dbus_message_new_method_call(DBUS_SERVICE_DBUS, DBUS_PATH_DBUS,
-                                     DBUS_INTERFACE_DBUS, "GetConnectionUnixUser");
-
+    DBusMessage* request = dbus_message_new_method_call(
+        DBUS_SERVICE_DBUS, DBUS_PATH_DBUS, DBUS_INTERFACE_DBUS, "GetConnectionUnixUser");
     if (request == NULL)
         return 0;
 
@@ -233,8 +226,8 @@ static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
 
     dbus_uint32_t uid = ~0u;
 
-    const int ok = dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &uid,
-                                        DBUS_TYPE_INVALID);
+    const int ok =
+        dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &uid, DBUS_TYPE_INVALID);
 
     dbus_message_unref(reply);
 
@@ -243,7 +236,6 @@ static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
 
 static void send_empty(DBusConnection* connection, DBusMessage* message) {
     DBusMessage* reply = dbus_message_new_method_return(message);
-
     if (reply == NULL)
         return;
 
@@ -254,7 +246,6 @@ static void send_empty(DBusConnection* connection, DBusMessage* message) {
 static void send_ids(DBusConnection* connection, DBusMessage* message, unsigned uid,
                      unsigned gid) {
     DBusMessage* reply = dbus_message_new_method_return(message);
-
     if (reply == NULL)
         return;
 
@@ -271,8 +262,8 @@ static void send_ids(DBusConnection* connection, DBusMessage* message, unsigned 
     dbus_message_unref(reply);
 }
 
-static DBusHandlerResult handle_message(DBusConnection* connection,
-                                        DBusMessage* message, void* context) {
+static DBusHandlerResult handle_message(DBusConnection* connection, DBusMessage* message,
+                                        void* context) {
     struct bus_state* state = (struct bus_state*) context;
 
     if (dbus_message_get_type(message) != DBUS_MESSAGE_TYPE_METHOD_CALL)
@@ -293,8 +284,9 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
 
         struct authd_outcome outcome;
 
-        const unsigned handle = authd_session_begin(
-            &state->sessions, state->config, service, user, &outcome, error, sizeof error);
+        const unsigned handle =
+            authd_session_begin(&state->sessions, state->config, service, user, &outcome,
+                                error, sizeof error);
 
         if (handle == 0)
             send_error(connection, message, error);
@@ -315,6 +307,7 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
         }
 
         dbus_uint32_t handle = 0;
+
         dbus_message_iter_get_basic(&iter, &handle);
         dbus_message_iter_next(&iter);
 
@@ -354,7 +347,6 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
         }
 
         DBusMessage* reply = dbus_message_new_method_return(message);
-
         if (reply != NULL) {
             dbus_connection_send(connection, reply, NULL);
             dbus_message_unref(reply);
@@ -362,7 +354,6 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
 
         return DBUS_HANDLER_RESULT_HANDLED;
     }
-
 
     if (dbus_message_is_method_call(message, interface_name, "CreateUser")) {
         if (!caller_allowed(connection, message)) {
@@ -373,17 +364,21 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
 
         struct reader reader = reader_open(message);
 
-        const char*   name   = reader_string(&reader);
-        const unsigned uid   = reader_uint32(&reader);
-        const unsigned gid   = reader_uint32(&reader);
-        const char*    home  = reader_string(&reader);
-        const char*    shell = reader_string(&reader);
-        const char*    gecos = reader_string(&reader);
-        const char*    groups[16];
+        const char* name = reader_string(&reader);
+
+        const unsigned uid = reader_uint32(&reader);
+        const unsigned gid = reader_uint32(&reader);
+
+        const char* home  = reader_string(&reader);
+        const char* shell = reader_string(&reader);
+        const char* gecos = reader_string(&reader);
+        const char* groups[16];
+
         const unsigned group_count = reader_strings(&reader, groups, 16);
 
         if (!reader.ok || name == NULL) {
-            send_error(connection, message, "CreateUser expects name, ids, home, shell, gecos, groups");
+            send_error(connection, message,
+                       "CreateUser expects name, ids, home, shell, gecos, groups");
 
             return DBUS_HANDLER_RESULT_HANDLED;
         }
@@ -404,8 +399,8 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
         unsigned assigned_uid = 0;
         unsigned assigned_gid = 0;
 
-        if (authd_account_create(state->config, &request, &assigned_uid,
-                                 &assigned_gid, error, sizeof error) != 0)
+        if (authd_account_create(state->config, &request, &assigned_uid, &assigned_gid,
+                                 error, sizeof error) != 0)
             send_error(connection, message, error);
         else
             send_ids(connection, message, assigned_uid, assigned_gid);
@@ -422,19 +417,24 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
 
         struct reader reader = reader_open(message);
 
-        const char*    name     = reader_string(&reader);
-        const unsigned uid      = reader_uint32(&reader);
-        const unsigned gid      = reader_uint32(&reader);
-        const char*    home     = reader_string(&reader);
-        const char*    shell    = reader_string(&reader);
-        const char*    gecos    = reader_string(&reader);
-        const char*    new_name = reader_string(&reader);
-        const char*    groups[16];
+        const char* name = reader_string(&reader);
+
+        const unsigned uid = reader_uint32(&reader);
+        const unsigned gid = reader_uint32(&reader);
+
+        const char* home     = reader_string(&reader);
+        const char* shell    = reader_string(&reader);
+        const char* gecos    = reader_string(&reader);
+        const char* new_name = reader_string(&reader);
+        const char* groups[16];
+
         const unsigned group_count = reader_strings(&reader, groups, 16);
         const int      have_groups = reader_boolean(&reader);
 
         if (!reader.ok || name == NULL) {
-            send_error(connection, message, "ModifyUser expects name, ids, home, shell, gecos, new name, groups, replace");
+            send_error(connection, message,
+                       "ModifyUser expects name, ids, home, shell, gecos, new name, "
+                       "groups, replace");
 
             return DBUS_HANDLER_RESULT_HANDLED;
         }
@@ -471,8 +471,9 @@ static DBusHandlerResult handle_message(DBusConnection* connection,
 
         struct reader reader = reader_open(message);
 
-        const char* name        = reader_string(&reader);
-        const int   remove_home = reader_boolean(&reader);
+        const char* name = reader_string(&reader);
+
+        const int remove_home = reader_boolean(&reader);
 
         if (!reader.ok || name == NULL) {
             send_error(connection, message, "DeleteUser expects name and remove-home");
@@ -504,7 +505,6 @@ int authd_bus_run(const struct authd_config* config) {
     dbus_error_init(&error);
 
     DBusConnection* connection = dbus_bus_get(DBUS_BUS_SYSTEM, &error);
-
     if (connection == NULL) {
         fprintf(stderr, "authd: cannot connect to the system bus: %s\n",
                 error.message != NULL ? error.message : "unknown error");
@@ -517,7 +517,6 @@ int authd_bus_run(const struct authd_config* config) {
 
     const int request =
         dbus_bus_request_name(connection, bus_name, DBUS_NAME_FLAG_DO_NOT_QUEUE, &error);
-
     if (request != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) {
         fprintf(stderr, "authd: cannot own %s: %s\n", bus_name,
                 error.message != NULL ? error.message : "name is taken");

@@ -5,13 +5,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(condition)                                                           \
-    do {                                                                           \
-        if (!(condition)) {                                                        \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__,        \
-                    #condition);                                                   \
-            return 1;                                                              \
-        }                                                                          \
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        if (!(condition)) {                                                  \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
 static char base[256];
@@ -20,7 +20,6 @@ static char services[1024];
 
 static int write_file(const char* path, const char* text) {
     FILE* file = fopen(path, "w");
-
     if (file == NULL) {
         perror(path);
 
@@ -96,6 +95,7 @@ static int test_loads_the_tree(void) {
     CHECK(config.service_count == 1);
 
     const struct authd_service* sshd = authd_config_service(&config, "sshd");
+
     CHECK(sshd != NULL);
     CHECK(sshd->executable_count == 1);
     CHECK(strcmp(sshd->executables[0], "/usr/bin/sshd") == 0);
@@ -118,6 +118,7 @@ static int test_defaults_without_files(void) {
     snprintf(directory, sizeof directory, "%s/empty", base);
 
     char command[2048];
+
     snprintf(command, sizeof command, "mkdir -p %s", directory);
     CHECK(system(command) == 0);
 
@@ -138,6 +139,7 @@ static int test_unknown_key_is_an_error(void) {
     snprintf(directory, sizeof directory, "%s/etc/authd", base);
 
     char path[2048];
+
     snprintf(path, sizeof path, "%s/authd.yaml", directory);
     CHECK(write_file(path, "credential_store: /etc/authd/passwd\n"
                            "surprise: 1\n") == 0);
@@ -168,6 +170,7 @@ int main(void) {
     CHECK(test_unknown_key_is_an_error() == 0);
 
     char command[2048];
+
     snprintf(command, sizeof command, "rm -rf %s", base);
     (void) system(command);
 

@@ -28,29 +28,29 @@ enum authd_group {
 };
 
 struct authd_rule {
-    char              module[authd_module_max];
+    char               module[authd_module_max];
     enum authd_control control;
-    char              arguments[authd_arguments_max][authd_name_max];
-    unsigned          argument_count;
+    char               arguments[authd_arguments_max][authd_name_max];
+    unsigned           argument_count;
 };
 
 struct authd_service {
-    char            name[authd_name_max];
-    char            executables[authd_executables_max][authd_path_max];
-    unsigned        executable_count;
+    char              name[authd_name_max];
+    char              executables[authd_executables_max][authd_path_max];
+    unsigned          executable_count;
     struct authd_rule rules[authd_group_count][authd_rules_max];
     unsigned          rule_count[authd_group_count];
 };
 
 struct authd_config {
-    char   credential_store[authd_path_max];
-    char   account_store[authd_path_max];
-    char   passwd_file[authd_path_max];
-    char   group_file[authd_path_max];
-    char   lockout_state[authd_path_max];
-    unsigned retry;
-    unsigned deny;
-    unsigned unlock_seconds;
+    char                 credential_store[authd_path_max];
+    char                 account_store[authd_path_max];
+    char                 passwd_file[authd_path_max];
+    char                 group_file[authd_path_max];
+    char                 lockout_state[authd_path_max];
+    unsigned             retry;
+    unsigned             deny;
+    unsigned             unlock_seconds;
     struct authd_service services[authd_services_max];
     unsigned             service_count;
 };
@@ -62,7 +62,7 @@ int authd_config_load(const char* directory, struct authd_config* config, char* 
                       size_t error_size);
 
 const struct authd_service* authd_config_service(const struct authd_config* config,
-                                                 const char*               name);
+                                                 const char*                name);
 
 const char* authd_group_name(enum authd_group group);
 const char* authd_control_name(enum authd_control control);

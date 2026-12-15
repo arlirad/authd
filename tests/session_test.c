@@ -6,18 +6,18 @@
 #include <string.h>
 #include <unistd.h>
 
-#define CHECK(condition)                                                           \
-    do {                                                                           \
-        if (!(condition)) {                                                        \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__,        \
-                    #condition);                                                   \
-            return 1;                                                              \
-        }                                                                          \
+#define CHECK(condition)                                                     \
+    do {                                                                     \
+        if (!(condition)) {                                                  \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
+                    #condition);                                             \
+            return 1;                                                        \
+        }                                                                    \
     } while (0)
 
-static struct authd_config  config;
+static struct authd_config   config;
 static struct authd_sessions sessions;
-static char                 store[256];
+static char                  store[256];
 
 static void add_rule(struct authd_service* service, enum authd_group group,
                      const char* module, enum authd_control control) {
@@ -38,6 +38,7 @@ static void setup(void) {
     snprintf(config.credential_store, sizeof config.credential_store, "%s", store);
     snprintf(config.lockout_state, sizeof config.lockout_state,
              "/tmp/authd-session-faillock-%d", (int) getpid());
+
     config.deny           = 2;
     config.unlock_seconds = 3600;
 
@@ -62,6 +63,7 @@ static int test_conversation(void) {
 
     const unsigned handle = authd_session_begin(&sessions, &config, "test", "alice",
                                                 &outcome, error, sizeof error);
+
     CHECK(handle == 1);
     CHECK(outcome.pending == 1);
     CHECK(strcmp(outcome.challenge, "Password:") == 0);
@@ -86,8 +88,9 @@ static int test_wrong_password_locks_out(void) {
     struct authd_outcome outcome;
 
     for (int attempt = 0; attempt < 2; ++attempt) {
-        const unsigned handle = authd_session_begin(
-            &sessions, &config, "test", "alice", &outcome, error, sizeof error);
+        const unsigned handle = authd_session_begin(&sessions, &config, "test", "alice",
+                                                    &outcome, error, sizeof error);
+
         CHECK(handle != 0);
 
         CHECK(authd_session_respond(&sessions, &config, handle, "wrong", &outcome, error,
@@ -100,6 +103,7 @@ static int test_wrong_password_locks_out(void) {
 
     const unsigned handle = authd_session_begin(&sessions, &config, "test", "alice",
                                                 &outcome, error, sizeof error);
+
     CHECK(handle != 0);
 
     CHECK(authd_session_respond(&sessions, &config, handle, "secret", &outcome, error,

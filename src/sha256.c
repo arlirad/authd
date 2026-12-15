@@ -144,7 +144,7 @@ void authd_sha256_update(struct authd_sha256* context, const void* data, size_t 
 }
 
 void authd_sha256_final(struct authd_sha256* context,
-                      unsigned char      digest[AUTHD_SHA256_DIGEST_SIZE]) {
+                        unsigned char        digest[AUTHD_SHA256_DIGEST_SIZE]) {
     const uint64_t bits = context->length * 8;
 
     unsigned char padding[72] = {0x80};
@@ -168,7 +168,7 @@ void authd_sha256_final(struct authd_sha256* context,
 }
 
 void authd_sha256_hex(const unsigned char digest[AUTHD_SHA256_DIGEST_SIZE],
-                    char                out[AUTHD_SHA256_HEX_SIZE]) {
+                      char                out[AUTHD_SHA256_HEX_SIZE]) {
     static const char digits[] = "0123456789abcdef";
 
     for (unsigned index = 0; index < AUTHD_SHA256_DIGEST_SIZE; ++index) {

@@ -18,8 +18,8 @@ struct authd_sha256 {
 void authd_sha256_init(struct authd_sha256* context);
 void authd_sha256_update(struct authd_sha256* context, const void* data, size_t length);
 void authd_sha256_final(struct authd_sha256* context,
-                      unsigned char      digest[AUTHD_SHA256_DIGEST_SIZE]);
+                        unsigned char        digest[AUTHD_SHA256_DIGEST_SIZE]);
 
 /// Lowercase hex, NUL-terminated.
 void authd_sha256_hex(const unsigned char digest[AUTHD_SHA256_DIGEST_SIZE],
-                    char                out[AUTHD_SHA256_HEX_SIZE]);
+                      char                out[AUTHD_SHA256_HEX_SIZE]);
