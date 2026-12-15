@@ -16,12 +16,12 @@ Configuration lives in `/etc/authd`:
     sshd.yaml           # one stack per service
 ```
 
-`authd.yaml` names the credential store and the lockout state, and the
-lockout policy:
+`authd.yaml` names the credential store (a SQLite database with one row
+per user), the lockout state and the lockout policy:
 
 ```yaml
-credential_store: /etc/authd/passwd
-lockout_state: /var/lib/authd/faillock
+credential_store: /var/authd/passwd.db
+lockout_state: /var/authd/faillock
 retry: 3
 deny: 5
 unlock_seconds: 600
