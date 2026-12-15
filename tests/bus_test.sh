@@ -100,6 +100,11 @@ call ModifyUser string:carol uint32:0 uint32:0 string:/home/carol \
 grep -q 'carol:.*:/bin/dash' "$work/passwd"
 grep -q 'disk:.*carol' "$work/group"
 
+if call SetPassword string:carol array:byte: array:byte:110,101,119 >/dev/null 2>&1; then
+    echo "bus_test: SetPassword allowed for another user" >&2
+    exit 1
+fi
+
 call DeleteUser string:carol boolean:false >/dev/null
 if grep -q '^carol:' "$work/passwd"; then
     echo "bus_test: the deleted account is still in passwd" >&2
@@ -118,6 +123,11 @@ call ModifyUser string:carol uint32:0 uint32:0 string:/home/carol \
     boolean:true >/dev/null
 grep -q 'carol:.*:/bin/dash' "$work/passwd"
 grep -q 'disk:.*carol' "$work/group"
+
+if call SetPassword string:carol array:byte: array:byte:110,101,119 >/dev/null 2>&1; then
+    echo "bus_test: SetPassword allowed for another user" >&2
+    exit 1
+fi
 
 call DeleteUser string:carol boolean:false >/dev/null
 if grep -q '^carol:' "$work/passwd"; then

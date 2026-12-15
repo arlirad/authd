@@ -2,8 +2,11 @@
 
 #include "accounts.h"
 #include "session.h"
+#include "store.h"
+
 #include <dbus/dbus.h>
 
+#include <pwd.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -202,18 +205,21 @@ static DBusMessage* call(DBusConnection* connection, DBusMessage* message) {
     return reply;
 }
 
-/// Account changes are privileged: the caller must run as the same user the
-/// broker runs as (root on a real system).  The uid comes from the bus daemon,
-/// never from the message.
-static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
+/// The caller's uid, asked from the bus daemon: the message carries no
+/// identity of its own.
+static int caller_uid(DBusConnection* connection, DBusMessage* message,
+                      unsigned* uid) {
     const char* sender = dbus_message_get_sender(message);
-    if (sender == NULL)
-        return 1;
+    if (sender == NULL) {
+        *uid = (unsigned) geteuid();
+
+        return 0;
+    }
 
     DBusMessage* request = dbus_message_new_method_call(
         DBUS_SERVICE_DBUS, DBUS_PATH_DBUS, DBUS_INTERFACE_DBUS, "GetConnectionUnixUser");
     if (request == NULL)
-        return 0;
+        return -1;
 
     dbus_message_append_args(request, DBUS_TYPE_STRING, &sender, DBUS_TYPE_INVALID);
 
@@ -222,16 +228,29 @@ static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
     dbus_message_unref(request);
 
     if (reply == NULL)
-        return 0;
+        return -1;
 
-    dbus_uint32_t uid = ~0u;
+    dbus_uint32_t value = ~0u;
 
     const int ok =
-        dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &uid, DBUS_TYPE_INVALID);
+        dbus_message_get_args(reply, NULL, DBUS_TYPE_UINT32, &value, DBUS_TYPE_INVALID);
 
     dbus_message_unref(reply);
 
-    return ok && uid == (dbus_uint32_t) geteuid();
+    if (!ok)
+        return -1;
+
+    *uid = value;
+
+    return 0;
+}
+
+/// Account changes are privileged: the caller must run as the same user the
+/// broker runs as (root on a real system).
+static int caller_allowed(DBusConnection* connection, DBusMessage* message) {
+    unsigned uid = 0;
+
+    return caller_uid(connection, message, &uid) == 0 && uid == (unsigned) geteuid();
 }
 
 static void send_empty(DBusConnection* connection, DBusMessage* message) {
@@ -490,6 +509,63 @@ static DBusHandlerResult handle_message(DBusConnection* connection, DBusMessage*
 
         if (authd_account_delete(state->config, &request, error, sizeof error) != 0)
             send_error(connection, message, error);
+        else
+            send_empty(connection, message);
+
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
+
+    if (dbus_message_is_method_call(message, interface_name, "SetPassword")) {
+        unsigned caller = 0;
+
+        if (caller_uid(connection, message, &caller) != 0) {
+            send_error(connection, message, "cannot resolve the caller");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct reader reader = reader_open(message);
+
+        const char* user = reader_string(&reader);
+
+        char old_password[authd_session_answer_max] = {0};
+        char new_password[authd_session_answer_max] = {0};
+
+        if (user == NULL ||
+            read_bytes(&reader.iter, old_password, sizeof old_password) != 0 ||
+            !dbus_message_iter_next(&reader.iter) ||
+            read_bytes(&reader.iter, new_password, sizeof new_password) != 0) {
+            send_error(connection, message,
+                       "SetPassword expects user, old and new password");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        if (new_password[0] == '\0') {
+            send_error(connection, message, "the new password is empty");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        if (caller != 0) {
+            const struct passwd* account = getpwuid((uid_t) caller);
+
+            if (account == NULL || strcmp(account->pw_name, user) != 0) {
+                send_error(connection, message, "permission denied");
+
+                return DBUS_HANDLER_RESULT_HANDLED;
+            }
+
+            if (authd_store_verify(state->config->credential_store, user,
+                                   old_password) != 1) {
+                send_error(connection, message, "authentication failed");
+
+                return DBUS_HANDLER_RESULT_HANDLED;
+            }
+        }
+
+        if (authd_store_set(state->config->credential_store, user, new_password, 0) != 0)
+            send_error(connection, message, "cannot update the credential store");
         else
             send_empty(connection, message);
 
