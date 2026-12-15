@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 enum {
@@ -54,8 +55,26 @@ static int read_state(const char* path, const char* user, struct lockout_state* 
     return 0;
 }
 
+static void ensure_parent(const char* path) {
+    char parent[authd_path_max];
+
+    if (snprintf(parent, sizeof parent, "%s", path) >= (int) sizeof parent)
+        return;
+
+    char* slash = strrchr(parent, '/');
+
+    if (slash == NULL || slash == parent)
+        return;
+
+    *slash = '\0';
+
+    (void) mkdir(parent, 0755);
+}
+
 static int write_state(const char* path, const char* user,
                        const struct lockout_state* state) {
+    ensure_parent(path);
+
     FILE* source = fopen(path, "r");
 
     char text[authd_faillock_text_max];
