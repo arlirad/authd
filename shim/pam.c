@@ -441,14 +441,14 @@ int pam_putenv(pam_handle_t* pamh, const char* name_value) {
     if (pamh == NULL || name_value == NULL)
         return PAM_SYSTEM_ERR;
 
-    const char*  equals = strchr(name_value, '=');
+    const char* equals = strchr(name_value, '=');
+
     const size_t name_length =
         equals != NULL ? (size_t) (equals - name_value) : strlen(name_value);
     int free_index = -1;
 
     for (int index = 0; index < pam_env_max; ++index) {
         char* entry = pamh->environment[index];
-
         if (entry == NULL) {
             if (free_index < 0)
                 free_index = index;
@@ -458,6 +458,7 @@ int pam_putenv(pam_handle_t* pamh, const char* name_value) {
 
         if (strncmp(entry, name_value, name_length) == 0 && entry[name_length] == '=') {
             free(entry);
+
             pamh->environment[index] = NULL;
             free_index               = index;
 
@@ -473,12 +474,14 @@ int pam_putenv(pam_handle_t* pamh, const char* name_value) {
         return PAM_BUF_ERR;
 
     const size_t length = strlen(name_value) + 1;
-    char*        copy   = (char*) malloc(length);
+
+    char* copy = (char*) malloc(length);
 
     if (copy == NULL)
         return PAM_BUF_ERR;
 
     memcpy(copy, name_value, length);
+
     pamh->environment[free_index] = copy;
 
     return PAM_SUCCESS;
@@ -496,7 +499,6 @@ char** pam_getenvlist(pam_handle_t* pamh) {
     }
 
     char** list = (char**) calloc(count + 1, sizeof *list);
-
     if (list == NULL)
         return NULL;
 
@@ -504,13 +506,13 @@ char** pam_getenvlist(pam_handle_t* pamh) {
 
     for (int index = 0; index < pam_env_max; ++index) {
         const char* entry = pamh->environment[index];
-
         if (entry == NULL)
             continue;
 
         const size_t length = strlen(entry) + 1;
 
         list[used] = (char*) malloc(length);
+
         if (list[used] == NULL) {
             for (size_t done = 0; done < used; ++done) {
                 free(list[done]);
