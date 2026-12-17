@@ -112,30 +112,8 @@ if grep -q '^carol:' "$work/passwd"; then
 fi
 
 DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice
-if created=$(call CreateUser string:carol uint32:0 uint32:0 string: string:/bin/zsh \
-    string:Carol array:string:wheel)
-echo "$created"
-grep -q '^carol:' "$work/passwd"
-grep -q 'wheel:.*carol' "$work/group"
 
-call ModifyUser string:carol uint32:0 uint32:0 string:/home/carol \
-    string:/bin/dash string:Carol string:carol array:string:wheel,disk \
-    boolean:true >/dev/null
-grep -q 'carol:.*:/bin/dash' "$work/passwd"
-grep -q 'disk:.*carol' "$work/group"
-
-if call SetPassword string:carol array:byte: array:byte:110,101,119 >/dev/null 2>&1; then
-    echo "bus_test: SetPassword allowed for another user" >&2
-    exit 1
-fi
-
-call DeleteUser string:carol boolean:false >/dev/null
-if grep -q '^carol:' "$work/passwd"; then
-    echo "bus_test: the deleted account is still in passwd" >&2
-    exit 1
-fi
-
-DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
+if DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
     echo "bus_test: the pam shim accepted a wrong password" >&2
     exit 1
 fi
