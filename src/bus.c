@@ -1,9 +1,9 @@
 #include "bus.h"
 
 #include "accounts.h"
+#include "module.h"
 #include "session.h"
 #include "store.h"
-
 #include <dbus/dbus.h>
 
 #include <pwd.h>
@@ -207,8 +207,7 @@ static DBusMessage* call(DBusConnection* connection, DBusMessage* message) {
 
 /// The caller's uid, asked from the bus daemon: the message carries no
 /// identity of its own.
-static int caller_uid(DBusConnection* connection, DBusMessage* message,
-                      unsigned* uid) {
+static int caller_uid(DBusConnection* connection, DBusMessage* message, unsigned* uid) {
     const char* sender = dbus_message_get_sender(message);
     if (sender == NULL) {
         *uid = (unsigned) geteuid();
@@ -279,6 +278,18 @@ static void send_ids(DBusConnection* connection, DBusMessage* message, unsigned 
 
     dbus_connection_send(connection, reply, NULL);
     dbus_message_unref(reply);
+}
+
+/// Management checks run without a session, so a module that asks the
+/// application for input cannot be served: the account group is read-only.
+static int refuse_conversation(void* context, const struct authd_message* messages,
+                               size_t count, struct authd_response* responses) {
+    (void) context;
+    (void) messages;
+    (void) count;
+    (void) responses;
+
+    return -1;
 }
 
 static DBusHandlerResult handle_message(DBusConnection* connection, DBusMessage* message,
@@ -369,6 +380,55 @@ static DBusHandlerResult handle_message(DBusConnection* connection, DBusMessage*
         if (reply != NULL) {
             dbus_connection_send(connection, reply, NULL);
             dbus_message_unref(reply);
+        }
+
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
+
+    if (dbus_message_is_method_call(message, interface_name, "Account")) {
+        const char* service = NULL;
+        const char* user    = NULL;
+
+        if (!dbus_message_get_args(message, NULL, DBUS_TYPE_STRING, &service,
+                                   DBUS_TYPE_STRING, &user, DBUS_TYPE_INVALID)) {
+            send_error(connection, message, "Account expects service and user");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        if (user == NULL || user[0] == '\0') {
+            send_error(connection, message, "Account expects a user");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        const struct authd_service* entry = authd_config_service(state->config, service);
+        if (entry == NULL) {
+            send_error(connection, message, "unknown service");
+
+            return DBUS_HANDLER_RESULT_HANDLED;
+        }
+
+        struct authd_auth auth;
+
+        memset(&auth, 0, sizeof auth);
+
+        auth.config       = state->config;
+        auth.service      = entry;
+        auth.user         = user;
+        auth.conversation = refuse_conversation;
+
+        char error[authd_session_error_max] = {0};
+
+        if (authd_run_group(&auth, authd_account, error, sizeof error) != 0 ||
+            auth.needs_input) {
+            if (error[0] == '\0')
+                snprintf(error, sizeof error, "account: the stack asked for input");
+
+            send_error(connection, message, error);
+        }
+        else {
+            send_empty(connection, message);
         }
 
         return DBUS_HANDLER_RESULT_HANDLED;
@@ -556,8 +616,8 @@ static DBusHandlerResult handle_message(DBusConnection* connection, DBusMessage*
                 return DBUS_HANDLER_RESULT_HANDLED;
             }
 
-            if (authd_store_verify(state->config->credential_store, user,
-                                   old_password) != 1) {
+            if (authd_store_verify(state->config->credential_store, user, old_password) !=
+                1) {
                 send_error(connection, message, "authentication failed");
 
                 return DBUS_HANDLER_RESULT_HANDLED;

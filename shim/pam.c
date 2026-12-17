@@ -311,14 +311,47 @@ int pam_setcred(pam_handle_t* pamh, int flags) {
 }
 
 int pam_acct_mgmt(pam_handle_t* pamh, int flags) {
-    (void) pamh;
     (void) flags;
 
-    // sshd checks the account before accepting a public key, and that path
-    // never runs pam_authenticate: the key itself is the credential.  The
-    // account stack is not served over the bus yet, so this stage cannot
-    // decide anything - succeed like pam_setcred/pam_open_session do.
-    return PAM_SUCCESS;
+    if (pamh == NULL)
+        return PAM_SYSTEM_ERR;
+
+    DBusError error;
+
+    dbus_error_init(&error);
+
+    DBusConnection* connection = dbus_bus_get(DBUS_BUS_SYSTEM, &error);
+    if (connection == NULL) {
+        dbus_error_free(&error);
+
+        return PAM_AUTHINFO_UNAVAIL;
+    }
+
+    dbus_connection_set_exit_on_disconnect(connection, 0);
+
+    DBusMessage* message = dbus_message_new_method_call(authd_bus_name, authd_path,
+                                                        authd_interface, "Account");
+    if (message == NULL)
+        return PAM_BUF_ERR;
+
+    const char* service = pamh->service;
+    const char* user    = pamh->user;
+
+    dbus_message_append_args(message, DBUS_TYPE_STRING, &service, DBUS_TYPE_STRING, &user,
+                             DBUS_TYPE_INVALID);
+
+    DBusMessage* reply = call(connection, message);
+
+    dbus_message_unref(message);
+
+    if (reply == NULL)
+        return PAM_AUTHINFO_UNAVAIL;
+
+    const int denied = dbus_message_get_type(reply) == DBUS_MESSAGE_TYPE_ERROR;
+
+    dbus_message_unref(reply);
+
+    return denied ? PAM_AUTH_ERR : PAM_SUCCESS;
 }
 
 int pam_open_session(pam_handle_t* pamh, int flags) {
