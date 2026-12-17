@@ -311,9 +311,14 @@ int pam_setcred(pam_handle_t* pamh, int flags) {
 }
 
 int pam_acct_mgmt(pam_handle_t* pamh, int flags) {
+    (void) pamh;
     (void) flags;
 
-    return pamh != NULL && pamh->authenticated ? PAM_SUCCESS : PAM_AUTH_ERR;
+    // sshd checks the account before accepting a public key, and that path
+    // never runs pam_authenticate: the key itself is the credential.  The
+    // account stack is not served over the bus yet, so this stage cannot
+    // decide anything - succeed like pam_setcred/pam_open_session do.
+    return PAM_SUCCESS;
 }
 
 int pam_open_session(pam_handle_t* pamh, int flags) {
