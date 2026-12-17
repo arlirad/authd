@@ -140,4 +140,27 @@ DBUS_SYSTEM_BUS_ADDRESS=$address "$out/pam_test" alice wrong; then
     exit 1
 fi
 
+if ! call Account string:test string:alice >/dev/null 2>&1; then
+    echo "bus_test: the account check denied a valid user" >&2
+    exit 1
+fi
+
+if call Account string:nosuch string:alice >/dev/null 2>&1; then
+    echo "bus_test: the account check accepted an unknown service" >&2
+    exit 1
+fi
+
+# Failed attempts pile up in faillock; deny is 3, so bob ends up locked.
+for attempt in 1 2 3; do
+    begin=$(call Begin string:test string:bob)
+    handle=$(printf '%s\n' "$begin" | sed -n 's/.*uint32 \([0-9][0-9]*\).*/\1/p' | head -n 1)
+    call Respond "uint32:$handle" array:byte:110,111,112,101 >/dev/null
+    call End "uint32:$handle" >/dev/null
+done
+
+if call Account string:test string:bob >/dev/null 2>&1; then
+    echo "bus_test: the account check accepted a locked-out user" >&2
+    exit 1
+fi
+
 echo "authd: bus test passed"
