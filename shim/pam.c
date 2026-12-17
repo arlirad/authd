@@ -441,9 +441,10 @@ int pam_putenv(pam_handle_t* pamh, const char* name_value) {
     if (pamh == NULL || name_value == NULL)
         return PAM_SYSTEM_ERR;
 
-    const char*  equals      = strchr(name_value, '=');
-    const size_t name_length = equals != NULL ? (size_t) (equals - name_value) : strlen(name_value);
-    int          free_index  = -1;
+    const char*  equals = strchr(name_value, '=');
+    const size_t name_length =
+        equals != NULL ? (size_t) (equals - name_value) : strlen(name_value);
+    int free_index = -1;
 
     for (int index = 0; index < pam_env_max; ++index) {
         char* entry = pamh->environment[index];
