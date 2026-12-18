@@ -1,17 +1,9 @@
+#include "check.h"
 #include "store.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-
-#define CHECK(condition)                                                     \
-    do {                                                                     \
-        if (!(condition)) {                                                  \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
-                    #condition);                                             \
-            return 1;                                                        \
-        }                                                                    \
-    } while (0)
 
 int main(void) {
     char path[256];

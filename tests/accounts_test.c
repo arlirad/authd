@@ -1,19 +1,11 @@
 #include "accounts.h"
+#include "check.h"
 #include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#define CHECK(condition)                                                     \
-    do {                                                                     \
-        if (!(condition)) {                                                  \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
-                    #condition);                                             \
-            return 1;                                                        \
-        }                                                                    \
-    } while (0)
 
 static struct authd_config config;
 static char                base[128];
@@ -137,9 +129,8 @@ static int test_lifecycle(void) {
 static int test_import_keeps_empty_password(void) {
     setup();
 
-    write_file(config.passwd_file,
-               "root:x:0:0:root:/root:/bin/zsh\n"
-               "user::1000:1000:User:/home/user:/bin/zsh\n");
+    write_file(config.passwd_file, "root:x:0:0:root:/root:/bin/zsh\n"
+                                   "user::1000:1000:User:/home/user:/bin/zsh\n");
     write_file(config.group_file, "root:x:0:\nusers:x:1000:\n");
 
     char error[256] = {0};

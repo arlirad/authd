@@ -1,18 +1,10 @@
+#include "check.h"
 #include "config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#define CHECK(condition)                                                     \
-    do {                                                                     \
-        if (!(condition)) {                                                  \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, \
-                    #condition);                                             \
-            return 1;                                                        \
-        }                                                                    \
-    } while (0)
 
 static char base[256];
 static char directory[512];
