@@ -14,14 +14,30 @@ arch=${ASTIA_ARCH:-x86_64}
 
 case "$arch" in
     x86_64)
+        link_flags=
+        shared_link_flags=
+        extra_libs=
         target=${ASTIA_TARGET:-x86_64-unknown-elf}
         arch_flags=-mno-red-zone
         builtins_glob=libclang_rt.builtins-x86_64.a
         ;;
     aarch64)
+        link_flags=
+        shared_link_flags=
+        extra_libs=
         target=${ASTIA_TARGET:-aarch64-unknown-elf}
         arch_flags="-mno-outline-atomics -mstrict-align"
         builtins_glob=libclang_rt.builtins-aarch64.a
+        ;;
+    ppc64)
+        link_flags=-fuse-ld=lld
+        # clang's ppc64 default is PIE, which -shared rejects.
+        shared_link_flags=-no-pie
+        # fabs() is only a compiler builtin without -fno-builtin; libm owns it.
+        extra_libs="$sysroot/lib/libm.so"
+        target=${ASTIA_TARGET:-powerpc64-unknown-linux-gnu}
+        arch_flags="-mcpu=power8 -mabi=elfv2 -mbig-endian"
+        builtins_glob=libclang_rt.builtins-powerpc64.a
         ;;
     *)
         echo "authd: unknown ASTIA_ARCH '$arch'" >&2
@@ -45,12 +61,15 @@ if [ ! -f "$sysroot/lib/libsqlite3.a" ]; then
 fi
 
 resource_dir=$($clang --target="$target" -print-resource-dir)
-builtins=$(find "$resource_dir" -name "$builtins_glob" -print -quit 2>/dev/null || true)
+builtins=${ASTIA_BUILTINS:-}
+if [ -z "$builtins" ]; then
+    builtins=$(find "$resource_dir" -name "$builtins_glob" -print -quit 2>/dev/null || true)
+fi
 if [ -z "$builtins" ] && [ "$arch" = aarch64 ]; then
     builtins=$(aarch64-linux-gnu-gcc -print-libgcc-file-name)
 fi
 if [ -z "$builtins" ]; then
-    echo "authd: compiler builtins not found" >&2
+    echo "authd: compiler builtins not found ($builtins_glob); set ASTIA_BUILTINS" >&2
     exit 1
 fi
 
@@ -73,11 +92,11 @@ for source in "$root"/src/*.c "$root"/vendor/astiautils/src/yaml.c; do
 done
 
 # shellcheck disable=SC2086
-"$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-pie -Wl,-e,_start \
+"$clang" --target="$target" $link_flags -nostdlib -Wl,-Bdynamic -Wl,-pie -Wl,-e,_start \
     -Wl,--dynamic-linker=/lib/ld.astia.so -Wl,-rpath-link,"$sysroot/lib" \
     -o "$out/bin/authd" "$crt0" $objects \
     "$sysroot/lib/libsqlite3.a" "$sysroot/lib/libdbus-1.so.3" \
-    "$sysroot/lib/libc.so" "$builtins"
+    $extra_libs "$sysroot/lib/libc.so" "$builtins"
 
 echo "authd: built $out/bin/authd"
 
@@ -93,7 +112,7 @@ mkdir -p "$out/lib"
     -Wall -Wextra -Werror \
     -c "$root/shim/pam.c" -o "$out/obj/pam.o"
 
-"$clang" --target="$target" -nostdlib -Wl,-Bdynamic -Wl,-shared \
+"$clang" --target="$target" $link_flags $shared_link_flags -nostdlib -Wl,-Bdynamic -Wl,-shared \
     -Wl,-soname,libpam.so.0 \
     -o "$out/lib/libpam.so" "$out/obj/pam.o" \
     "$sysroot/lib/libdbus-1.so.3" "$sysroot/lib/libc.so" "$builtins"
