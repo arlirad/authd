@@ -16,6 +16,7 @@ case "$arch" in
     x86_64)
         link_flags=
         shared_link_flags=
+        extra_libs=
         target=${ASTIA_TARGET:-x86_64-unknown-elf}
         arch_flags=-mno-red-zone
         builtins_glob=libclang_rt.builtins-x86_64.a
@@ -23,13 +24,17 @@ case "$arch" in
     aarch64)
         link_flags=
         shared_link_flags=
+        extra_libs=
         target=${ASTIA_TARGET:-aarch64-unknown-elf}
         arch_flags="-mno-outline-atomics -mstrict-align"
         builtins_glob=libclang_rt.builtins-aarch64.a
         ;;
     ppc64)
         link_flags=-fuse-ld=lld
+        # clang's ppc64 default is PIE, which -shared rejects.
         shared_link_flags=-no-pie
+        # fabs() is only a compiler builtin without -fno-builtin; libm owns it.
+        extra_libs="$sysroot/lib/libm.so"
         target=${ASTIA_TARGET:-powerpc64-unknown-linux-gnu}
         arch_flags="-mcpu=power8 -mabi=elfv2 -mbig-endian"
         builtins_glob=libclang_rt.builtins-powerpc64.a
@@ -64,7 +69,7 @@ if [ -z "$builtins" ] && [ "$arch" = aarch64 ]; then
     builtins=$(aarch64-linux-gnu-gcc -print-libgcc-file-name)
 fi
 if [ -z "$builtins" ]; then
-    echo "authd: compiler builtins not found" >&2
+    echo "authd: compiler builtins not found ($builtins_glob); set ASTIA_BUILTINS" >&2
     exit 1
 fi
 
@@ -91,7 +96,7 @@ done
     -Wl,--dynamic-linker=/lib/ld.astia.so -Wl,-rpath-link,"$sysroot/lib" \
     -o "$out/bin/authd" "$crt0" $objects \
     "$sysroot/lib/libsqlite3.a" "$sysroot/lib/libdbus-1.so.3" \
-    "$sysroot/lib/libm.so" "$sysroot/lib/libc.so" "$builtins"
+    $extra_libs "$sysroot/lib/libc.so" "$builtins"
 
 echo "authd: built $out/bin/authd"
 
