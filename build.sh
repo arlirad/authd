@@ -39,6 +39,14 @@ case "$arch" in
         arch_flags="-mcpu=power8 -mabi=elfv2 -mbig-endian"
         builtins_glob=libclang_rt.builtins-powerpc64.a
         ;;
+    armv7)
+        link_flags=-fuse-ld=lld
+        shared_link_flags=-no-pie
+        extra_libs=
+        target=${ASTIA_TARGET:-armv7-linux-gnueabihf}
+        arch_flags="-march=armv7-a -marm -mfloat-abi=soft"
+        builtins_glob=libgcc.a
+        ;;
     *)
         echo "authd: unknown ASTIA_ARCH '$arch'" >&2
         exit 1
@@ -67,6 +75,9 @@ if [ -z "$builtins" ]; then
 fi
 if [ -z "$builtins" ] && [ "$arch" = aarch64 ]; then
     builtins=$(aarch64-linux-gnu-gcc -print-libgcc-file-name)
+fi
+if [ -z "$builtins" ] && [ "$arch" = armv7 ] && command -v arm-none-eabi-gcc >/dev/null 2>&1; then
+    builtins=$(arm-none-eabi-gcc -print-libgcc-file-name)
 fi
 if [ -z "$builtins" ]; then
     echo "authd: compiler builtins not found ($builtins_glob); set ASTIA_BUILTINS" >&2
