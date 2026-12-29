@@ -47,6 +47,14 @@ case "$arch" in
         arch_flags="-march=armv7-a -marm -mfloat-abi=soft"
         builtins_glob=libgcc.a
         ;;
+    mips64)
+        link_flags=-fuse-ld=lld
+        shared_link_flags=-no-pie
+        extra_libs=
+        target=${ASTIA_TARGET:-mips64-linux-gnuabi64}
+        arch_flags="-mabi=64"
+        builtins_glob=libclang_rt.builtins-mips64.a
+        ;;
     *)
         echo "authd: unknown ASTIA_ARCH '$arch'" >&2
         exit 1
@@ -72,6 +80,9 @@ resource_dir=$($clang --target="$target" -print-resource-dir)
 builtins=${ASTIA_BUILTINS:-}
 if [ -z "$builtins" ]; then
     builtins=$(find "$resource_dir" -name "$builtins_glob" -print -quit 2>/dev/null || true)
+fi
+if [ -z "$builtins" ]; then
+    builtins=$(find "$sysroot/lib" -name "$builtins_glob" -print -quit 2>/dev/null || true)
 fi
 if [ -z "$builtins" ] && [ "$arch" = aarch64 ]; then
     builtins=$(aarch64-linux-gnu-gcc -print-libgcc-file-name)
